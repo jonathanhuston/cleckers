@@ -8,6 +8,8 @@ A game of checkers for the Mac, in Dark and Light pieces on a board of black and
 
 **To play**, download the zip from the [latest release](https://github.com/jonathanhuston/cleckers/releases/latest), open it, and drag Cleckers to your Applications folder. It needs an Apple-silicon Mac and nothing else, since Java is inside the app, and it opens without a security warning, since the app is signed and notarised. It was built and tested on macOS 27.2; earlier versions are untested.
 
+**On Linux**, download `Cleckers-<version>-linux-x64.tar.gz` from the same release, unpack it, and run `Cleckers/install.sh`. That copies the app to `~/.local/share/cleckers` and adds Cleckers to the desktop's applications, with no root access; `install.sh --uninstall` removes it again, and `Cleckers/bin/Cleckers` runs it where it is. It needs an x64 machine with X11 or XWayland and nothing else, since Java is inside. It was built and tested on Fedora 45 with GNOME; other distributions are untested.
+
 **To run it from source**, you need a JDK (developed with OpenJDK 27) and the [Clojure CLI](https://clojure.org/guides/install_clojure) (1.12.7). It was developed on an Apple-silicon Mac and also runs on Linux (x64, under X11 or XWayland), where the window's contents are zoomed to fit the window; packaging works on both. Humble UI runs on Windows too, which has not been tried.
 
 ```sh

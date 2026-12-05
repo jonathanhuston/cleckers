@@ -148,8 +148,8 @@ Humble UI has no animation helper for application code. Of the three ways the de
 first worked and the other two were not needed:
 
 - `main` keeps a signal `*progress` holding `{:id anim-id :t 0..1}` and, while a hop slides, a
-  `util/schedule` timer every 8 ms sets `:t` from the clock. Resetting a signal from the timer
-  thread is safe: Humble UI's own animated images request frames from that thread.
+  `util/schedule` timer every 8 ms sets `:t` from the clock. The timer only posts the tick to
+  the window's thread (see "Signals are not thread-safe" below).
 - The view's `moving-piece` reads it and places the piece with `ui/translate`, whose `:dx` and
   `:dy` are functions of the board's size.
 - The signal carries the id of the hop it is for, and the view counts it only when the id
@@ -169,6 +169,25 @@ Measured in the real window with `clojure -Srepro -M:dev -m cleckers.frames` on 
 
 That is the display's 60 frames a second. The first slide after launch is a little rougher while
 the JIT warms up.
+
+### Signals are not thread-safe
+
+Found by the final review, not by the build. Humble UI's signals and its rendering are not
+synchronised (`signal.clj` has a `TODO synchronize`). A component is marked dirty when a signal
+it read changes and marked clean after it renders; a reset arriving from another thread while
+that render is in progress is lost, and the window keeps showing the old state until something
+else redraws it. The reviewer reproduced it with this app's own tree: 379 lost repaints in
+3,000 overlapping resets. Requesting a frame from another thread is safe (Humble UI's animated
+images do it); resetting a signal is not.
+
+In the first version `dispatch!` ran on whichever thread called it (the window's for clicks, a
+timer's for the end of a slide, the search's for its answer) under a lock of its own. Now every
+event is handed to the window's thread with `app/doui-async` and applied there, and so is every
+tick of the slide's clock. There is no lock, and the ticker's start and stop cannot race.
+Measured again afterwards: the slide still draws 13 frames in 220 ms.
+
+A search that throws is reported on stderr and answered with the first legal move, so the game
+cannot be left saying "Thinking…".
 
 ### Controls
 
@@ -269,6 +288,8 @@ Nobody has yet looked at the real window. In `target/dist/Cleckers.app`:
 5. **A crown** appears when a man reaches the far row.
 6. **Hover**: the buttons brighten under the pointer.
 7. **Keys**: N, U and M, and ⌘N and ⌘Z. ⌘Q quits (it should, through the system's own menu).
+   Holding a key down probably repeats it: U would undo move after move, M would flicker.
+   On a keyboard layout where Z is elsewhere, ⌘Z may follow the key's position, not its label.
 8. **Undo while the computer thinks** on level 5 gives your move back at once.
 9. **You play Light**: the board turns round and the computer moves first.
 10. **Settings survive a relaunch**: level, side and Show moves.

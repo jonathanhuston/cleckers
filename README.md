@@ -53,7 +53,7 @@ The level, your side and Show moves are remembered between launches. The game in
 
 A move is a path, not a square: where a piece starts, the squares it lands on, and the pieces it jumps. The rules decide what the board looks like between the hops of a multiple jump, so the rest of the program never has to know when a jumped piece leaves the board or when a crown appears.
 
-Effects are data: start a search, cancel it, save the settings, send an event after so many milliseconds. `main` carries them out, so every rule of play, from a multiple jump entered hop by hop to undo during a search, is tested as a plain function, with time driven by hand. The search runs on a thread of its own, and an answer that arrives after an undo or a new game is dropped.
+Effects are data: start a search, cancel it, save the settings, send an event after so many milliseconds. `main` carries them out, so every rule of play, from a multiple jump entered hop by hop to undo during a search, is tested as a plain function, with time driven by hand. The search runs on a thread of its own, and an answer that arrives after an undo or a new game is dropped. Every change to the state is made on the window's thread, because Humble UI's signals are not safe to change from any other.
 
 The board is a `ui/grid` of 64 `ui/clickable` squares. A piece is a stack of rounded `ui/rect`s with an SVG crown for a king. A piece in motion is lifted out of the grid onto a layer above it and placed with `ui/translate`, following a signal that a timer advances; only that one component is drawn again on each tick. `docs/humble-ui-notes.md` says how Humble UI was to work with, and how it compares with the stacks tried before it.
 

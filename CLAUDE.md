@@ -83,6 +83,10 @@ Always `-Srepro`: the user-level `deps.edn` adds ClojureScript and rebel-readlin
   goes through `harness/headless`.
 - **A test run auto-loads any `user.clj` on the classpath**, so the dev loop is `cleckers.dev`,
   not `user`.
+- **Humble UI's signals are not thread-safe.** A signal reset off the window's thread while a
+  frame renders can lose its repaint. `main/dispatch!` and the slide's ticks go through
+  `main/on-ui`; keep it that way. `dispatch!` is therefore asynchronous: read `@*state` a moment
+  later, not on the next line.
 - **The window watches the `*app` atom, not a var**, because `clj-reload` makes new vars.
 - **`ui/svg` re-reads its picture unless `:src` is the same object**: the crowns are byte arrays
   made once.

@@ -160,17 +160,29 @@
              :moving? (= cell moving)})
           (range 64))))
 
+(defn- win-text
+  "Who won and why: the loser has no pieces left, or cannot move."
+  [outcome me board]
+  (let [winner (:winner outcome)
+        loser (r/opponent winner)
+        gone? (not-any? #(= loser (r/side %)) board)
+        side-name {:dark "Dark" :light "Light"}]
+    (cond
+      (nil? me) (str (side-name winner) " wins: " (side-name loser)
+                     (if gone? " has no pieces left" " cannot move"))
+      (= me winner) (str "You win: " (side-name loser)
+                         (if gone? " has no pieces left" " cannot move"))
+      :else (str "Cleckers wins: you " (if gone? "have no pieces left" "cannot move")))))
+
 (defn status
   "What the line above the board says, and how many pieces each side has."
   [s]
   (let [board (display-board s)
         outcome (result s)
-        me (human-side s)
         text (cond
                (= :repetition (:draw outcome)) "Draw by repetition"
                (= :forty-moves (:draw outcome)) "Draw: 40 moves without a capture"
-               (and outcome me) (if (= me (:winner outcome)) "You win" "Cleckers wins")
-               outcome (if (= :dark (:winner outcome)) "Dark wins" "Light wins")
+               outcome (win-text outcome (human-side s) board)
                (not (human-turn? s)) "Thinking…"
                (and (seq (:hops s)) (nil? (:anim s))) "Keep jumping"
                (seq (:captures (first (legal s)))) "You must capture"

@@ -2,7 +2,9 @@
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing]]
             [cleckers.logic :as logic]
-            [cleckers.main :as main])
+            [cleckers.main :as main]
+            [cleckers.rules :as r]
+            [cleckers.search :as search])
   (:import [java.nio.file Files]
            [java.nio.file.attribute FileAttribute]))
 
@@ -37,3 +39,14 @@
         (spit file "{:level 3")
         (main/save-prefs! file (assoc logic/default-prefs :level 4))
         (is (= 4 (:level (main/load-prefs file))))))))
+
+(deftest find-move
+  (let [pos (r/start r/american)
+        request {:rules-id :american :pos pos :max-depth 2}
+        legal (set (r/legal-moves r/american pos))]
+    (testing "the search's move"
+      (is (contains? legal (main/find-move request (constantly false)))))
+    (testing "a search that throws still gives a legal move, so the game goes on"
+      (with-redefs [search/best-move (fn [& _] (throw (ex-info "boom" {})))]
+        (binding [*err* (java.io.StringWriter.)]
+          (is (contains? legal (main/find-move request (constantly false)))))))))

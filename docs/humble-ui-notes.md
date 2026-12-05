@@ -24,7 +24,7 @@ an application that has to feel native.
   access, the Mac's main thread) did not happen.
 - **The model.** Components are functions returning vectors; state is a signal; a component
   that reads a signal is drawn again when it changes, and only that component. A pure
-  `logic/step` and a pure view fitted it with no adapter. `main` is 150 lines.
+  `logic/step` and a pure view fitted it with no adapter. `main` is 180 lines.
 - **Composition did the whole board.** `ui/grid`, `ui/stack`, `ui/rect` with a radius,
   `ui/clickable`, `ui/padding`, `ui/translate` and `ui/svg` were enough for squares, pieces with
   grooves and rims, crowns, markers and a sliding piece. No canvas, which the design had kept in
@@ -50,6 +50,9 @@ an application that has to feel native.
 - **No animation helper.** Built-in components animate by reading the clock while drawing. For
   an application the way that worked was a signal advanced by a timer, with care that a new
   animation never shows a frame of the old one.
+- **Signals are not thread-safe.** A reset from another thread while a frame renders can lose
+  its repaint, and nothing says so but a `TODO` in the source. An independent review found it,
+  not the tests. Everything that changes state now goes through the window's thread.
 - **Errors are swallowed.** A component that throws is replaced by a red box and a log line.
   Good in a window, a trap in a headless test, which has to capture the log.
 - **Not themeable.** `ui/switch`, `ui/checkbox` and `ui/button` have their colours built in.

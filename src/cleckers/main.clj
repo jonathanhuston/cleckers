@@ -1,6 +1,9 @@
 (ns cleckers.main
   "The only impure namespace: the state, dispatch, the effects (search,
-  timers, the prefs file), the clock that slides a piece, and the window."
+  timers, the prefs file), the clock that slides a piece, and the window.
+
+  One rule holds it together: the state and the slide's progress change on
+  the window's thread and nowhere else (see `on-ui`)."
   (:gen-class)
   (:require [cleckers.logic :as logic]
             [cleckers.rules :as r]
@@ -8,6 +11,7 @@
             [cleckers.view :as view]
             [clojure.edn :as edn]
             [clojure.java.io :as io]
+            [io.github.humbleui.app :as app]
             [io.github.humbleui.ui :as ui]
             [io.github.humbleui.util :as util]))
 
@@ -50,52 +54,87 @@
 ;; moving piece reads it, so a tick redraws that piece and nothing else.
 (defonce *progress (ui/signal {:id nil :t 0}))
 
-(defonce ^:private lock (Object.))
 (defonce ^:private search-cancel (atom (atom false)))
 (defonce ^:private ticker (atom nil))
 
 (def ^:private tick-ms "The clock's period while a piece slides." 8)
 
+(defn- report [what ^Throwable t]
+  (binding [*out* *err*]
+    (println (str "Cleckers: " what ":") t)))
+
+(defn- on-ui
+  "Runs `f` on the window's thread, soon. Humble UI's signals and its
+  rendering are not synchronised: a signal reset from another thread while
+  a frame is being rendered can lose its repaint. So every change to the
+  state or to the slide's progress, whichever thread it starts on, is made
+  on the window's thread."
+  [f]
+  (app/doui-async
+   (try (f) (catch Throwable t (report "an event failed" t)))))
+
 (declare dispatch!)
 
 ;; ------------------------------------------------------------------ effects
 
+(defn find-move
+  "The computer's move for a search request. A search that throws is
+  reported and answered with the first legal move, so the game goes on."
+  [{:keys [rules-id pos max-depth]} stop?]
+  (let [rules (r/by-id rules-id)]
+    (try
+      (:move (search/best-move rules pos {:evaluate (search/evaluator rules-id)
+                                          :max-depth max-depth
+                                          :order shuffle
+                                          :stop? stop?}))
+      (catch Throwable t
+        (report "the search failed" t)
+        (first (r/legal-moves rules pos))))))
+
 (defn- run-search!
   "Searches on a thread of its own and dispatches the answer, never sooner
   than :min-ms. A cancelled search says nothing."
-  [{:keys [rules-id pos max-depth budget-ms min-ms search-id game-id]}]
+  [{:keys [budget-ms min-ms search-id game-id] :as request}]
   (let [cancelled? (atom false)
         started (System/currentTimeMillis)
         deadline (+ started budget-ms)]
     (reset! search-cancel cancelled?)
     (future
       (try
-        (let [found (search/best-move
-                     (r/by-id rules-id) pos
-                     {:evaluate (search/evaluator rules-id)
-                      :max-depth max-depth
-                      :order shuffle
-                      :stop? #(or @cancelled? (> (System/currentTimeMillis) deadline))})
+        (let [move (find-move request #(or @cancelled? (> (System/currentTimeMillis) deadline)))
               wait (- (+ started min-ms) (System/currentTimeMillis))]
           (when (pos? wait) (Thread/sleep (long wait)))
           (when-not @cancelled?
-            (dispatch! {:event :search-done :move (:move found)
+            (dispatch! {:event :search-done :move move
                         :search-id search-id :game-id game-id})))
         (catch Throwable t
-          (binding [*out* *err*]
-            (println "Cleckers: the search failed:" t)))))))
+          (report "the search's answer was lost" t))))))
 
 (defn- run-effect! [[kind a b]]
-  (case kind
-    :search (run-search! a)
-    :cancel-search (reset! @search-cancel true)
-    :after (util/schedule #(dispatch! b) a)
-    :save-prefs (save-prefs! (prefs-file) a)))
+  (try
+    (case kind
+      :search (run-search! a)
+      :cancel-search (reset! @search-cancel true)
+      :after (util/schedule #(dispatch! b) a)
+      :save-prefs (save-prefs! (prefs-file) a))
+    (catch Throwable t
+      (report (str "the effect " kind " failed") t))))
+
+;; The ticker is started, advanced and stopped on the window's thread only.
 
 (defn- stop-ticker! []
   (when-let [cancel @ticker]
     (cancel)
     (reset! ticker nil)))
+
+(defn- tick!
+  "Moves the slide with this id on; a tick left over from an earlier slide
+  does nothing."
+  [id started ms]
+  (when (= id (:id @*progress))
+    (let [t (min 1.0 (/ (- (System/nanoTime) started) (* ms 1e6)))]
+      (reset! *progress {:id id :t t})
+      (when (>= t 1.0) (stop-ticker!)))))
 
 (defn- start-ticker!
   "Advances *progress from 0 to 1 over the hop's time, then stops."
@@ -103,27 +142,27 @@
   (stop-ticker!)
   (let [started (System/nanoTime)]
     (reset! *progress {:id id :t 0})
-    (reset! ticker
-            (util/schedule
-             (fn []
-               (let [t (min 1.0 (/ (- (System/nanoTime) started) (* ms 1e6)))]
-                 (when (= id (:id @*progress))
-                   (reset! *progress {:id id :t t}))
-                 (when (>= t 1.0) (stop-ticker!))))
-             tick-ms tick-ms))))
+    (reset! ticker (util/schedule (fn [] (on-ui #(tick! id started ms))) tick-ms tick-ms))))
 
-(defn dispatch!
-  "Applies an event to the state and runs the effects. Events come from the
-  window's thread, the search's and the timer's, so one at a time."
-  [event]
-  (locking lock
-    (let [before @*state
-          [state effects] (logic/step before event)]
+(defn- apply-step!
+  "The new state and its effects, on the window's thread. The effects run
+  even if showing the state throws: a search or a timer must not be lost."
+  [[state effects]]
+  (let [before @*state]
+    (try
       (when-not (identical? state before)
         (when (and (:anim state) (not= (:id (:anim state)) (:id (:anim before))))
           (start-ticker! (:anim state)))
         (reset! *state state))
-      (run! run-effect! effects)))
+      (finally
+        (run! run-effect! effects)))))
+
+(defn dispatch!
+  "Applies an event to the state and runs the effects. Events come from the
+  window's thread, the search's and the timer's; each is handed to the
+  window's thread, so they are applied one at a time, in order."
+  [event]
+  (on-ui #(apply-step! (logic/step @*state event)))
   nil)
 
 ;; ------------------------------------------------------------------- window
@@ -141,12 +180,13 @@
   merged into the window's options."
   [opts]
   (let [[state effects] (logic/init (load-prefs (prefs-file)))]
-    (locking lock
-      (reset! *state state)
-      (run! run-effect! effects)))
-  (ui/start-app!
-   (ui/window (merge {:title "Cleckers" :width 720 :height 860 :bg-color 0xFF000000} opts)
-              *app)))
+    (reset! *state state)
+    (ui/start-app!
+     (ui/window (merge {:title "Cleckers" :width 720 :height 860 :bg-color 0xFF000000} opts)
+                *app)
+     ;; On the window's thread, once there is a window: the search for the
+     ;; computer's first move, when it plays Dark.
+     (run! run-effect! effects))))
 
 (defn -main [& _]
   (start! {}))

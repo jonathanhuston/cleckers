@@ -84,7 +84,9 @@
         {:keys [move depth]} (best pos {:stop? #(> (swap! calls inc) 300)})]
     (is (some #(= move %) (r/legal-moves rules pos)))
     (is (>= depth 1))
-    (is (< depth 64))))
+    (is (< depth 64))
+    (testing "the answer is the one a full search to that depth gives, not a half-searched depth's"
+      (is (= move (:move (best pos {:max-depth depth})))))))
 
 (deftest depth-limit-is-respected
   (let [{:keys [move depth]} (best (r/start rules) {:max-depth 3})]

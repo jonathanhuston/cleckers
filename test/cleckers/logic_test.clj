@@ -231,6 +231,43 @@
       (is (= [new []] (logic/step new old-done)))
       (is (= [undone []] (logic/step undone old-done))))))
 
+(deftest stale-replies-dropped-by-id
+  ;; In each case the late reply arrives while a newer search or slide is
+  ;; out, so only the ids can tell it is stale.
+  (testing "an old search answers after New Game has started another"
+    (let [[old _] (logic/init {:players {:dark :computer :light :human} :level 3 :show-moves? true})
+          [new effects] (logic/step old {:event :new-game})
+          move (first (r/legal-moves rules (:pos new)))]
+      (is (:thinking? new))
+      (is (= 1 (count (searches effects))))
+      (is (= [new []] (logic/step new {:event :search-done :move move
+                                       :search-id (:search-id old) :game-id (:game-id old)})))
+      (is (= [new []] (logic/step new {:event :search-done :move move
+                                       :search-id (:search-id new) :game-id (:game-id old)})))
+      (is (= [new []] (logic/step new {:event :search-done :move move
+                                       :search-id (:search-id old) :game-id (:game-id new)})))
+      (is (some? (:anim (first (logic/step new {:event :search-done :move move
+                                                :search-id (:search-id new)
+                                                :game-id (:game-id new)})))))))
+  (testing "an old search answers after undo and another move"
+    (let [[first-think _] (settle (-> (fresh) (click 40) (click 33)))
+          [undone _] (logic/step first-think {:event :undo})
+          [second-think _] (settle (-> undone (click 42) (click 35)))
+          move (first (r/legal-moves rules (:pos second-think)))]
+      (is (:thinking? second-think))
+      (is (= [second-think []]
+             (logic/step second-think {:event :search-done :move move
+                                       :search-id (:search-id first-think)
+                                       :game-id (:game-id first-think)})))))
+  (testing "an old slide finishes while a new one is under way"
+    (let [first-slide (-> (fresh) (click 40) (click 33))
+          [undone _] (logic/step first-slide {:event :undo})
+          second-slide (-> undone (click 42) (click 35))]
+      (is (some? (:anim second-slide)))
+      (is (not= (:id (:anim first-slide)) (:id (:anim second-slide))))
+      (is (= [second-slide []]
+             (logic/step second-slide {:event :anim-done :anim-id (:id (:anim first-slide))}))))))
+
 (deftest undo
   (testing "nothing to undo"
     (let [s (fresh)]
@@ -347,7 +384,13 @@
           [s effects] (settle (-> s (click 23) (click 14)))]
       (is (= [] (searches effects)))
       (is (not (:thinking? s)))
-      (is (= "You win" (:text (logic/status s))))))
+      (is (= "You win: Light cannot move" (:text (logic/status s))))))
+  (testing "the human wins by taking the last piece"
+    (let [s (with-position (fresh)
+              [empty-row empty-row empty-row empty-row
+               ". . . l . . . ." ". . d . . . . ." empty-row empty-row] :dark)
+          [s _] (settle (-> s (click 42) (click 28)))]
+      (is (= {:text "You win: Light has no pieces left" :dark 1 :light 0} (logic/status s)))))
   (testing "the computer wins"
     (let [s (with-position (fresh)
               [". . . . . . . l" empty-row ". . . . . D . D" empty-row
@@ -357,7 +400,25 @@
                             {:event :search-done :move {:from 23 :path [14] :captures []}
                              :search-id (:search-id s) :game-id (:game-id s)})
           [s _] (settle s)]
-      (is (= "Cleckers wins" (:text (logic/status s))))))
+      (is (= "Cleckers wins: you cannot move" (:text (logic/status s))))))
+  (testing "the computer takes the human's last piece"
+    (let [s (-> (with-position (fresh)
+                  [empty-row empty-row empty-row
+                   ". . . . l . . ." ". . . d . . . ." empty-row empty-row empty-row] :light)
+                (assoc :thinking? true))
+          [s _] (logic/step s {:event :search-done :move {:from 28 :path [42] :captures [35]}
+                               :search-id (:search-id s) :game-id (:game-id s)})
+          [s _] (settle s)]
+      (is (= {:text "Cleckers wins: you have no pieces left" :dark 0 :light 1}
+             (logic/status s)))))
+  (testing "with no human, or two, the sides are named"
+    (let [s (-> (with-position (fresh)
+                  [". . . . . . . l" empty-row ". . . . . D . ." ". . . . . . D ."
+                   empty-row empty-row empty-row empty-row] :light)
+                (assoc :players {:dark :computer :light :computer}))]
+      (is (nil? (r/result rules (:pos s))))
+      (is (= "Dark wins: Light has no pieces left"
+             (:text (logic/status (assoc-in s [:pos :board 7] nil)))))))
   (testing "draws"
     (let [kings [". . . . . . . L" empty-row empty-row empty-row
                  empty-row empty-row empty-row "D . . . . . . ."]

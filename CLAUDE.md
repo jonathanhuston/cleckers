@@ -61,10 +61,10 @@ Always `-Srepro`: the user-level `deps.edn` adds ClojureScript and rebel-readlin
 - A rules variant on the 8 x 8 board touches three places: a second `Rules` implementation
   registered in `rules/by-id`, an evaluation for it in `search/evaluator`, and
   `logic/default-rules-id`. The view and `main` do not change.
-- Git on `main`. There is no remote yet. Creating the GitHub repository, pushing and publishing
-  a release are Jonathan's call each time: prepare, then ask. Commit messages end with a
+- Git on `main`; `origin` is the public <https://github.com/jonathanhuston/cleckers>. Pushing
+  and publishing a release are Jonathan's call each time: prepare, then ask. Commit messages end with a
   `Co-Authored-By:` trailer.
-- The repository will be public: no credentials, team identifier, certificate hash or
+- The repository is public: no credentials, team identifier, certificate hash or
   home-directory paths in any committed file. The signing identity and notary profile are given
   on the command line.
 

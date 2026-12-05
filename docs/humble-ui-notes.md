@@ -24,7 +24,7 @@ an application that has to feel native.
   access, the Mac's main thread) did not happen.
 - **The model.** Components are functions returning vectors; state is a signal; a component
   that reads a signal is drawn again when it changes, and only that component. A pure
-  `logic/step` and a pure view fitted it with no adapter. `main` is 180 lines.
+  `logic/step` and a pure view fitted it with no adapter. `main` is under 200 lines.
 - **Composition did the whole board.** `ui/grid`, `ui/stack`, `ui/rect` with a radius,
   `ui/clickable`, `ui/padding`, `ui/translate` and `ui/svg` were enough for squares, pieces with
   grooves and rims, crowns, markers and a sliding piece. No canvas, which the design had kept in

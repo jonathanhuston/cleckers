@@ -1,6 +1,6 @@
 # Cleckers
 
-A game of checkers for the Mac, in Dark and Light pieces on a board of black and gold. You play American checkers (English draughts) against the computer. It was built to try [Humble UI](https://github.com/HumbleUI/HumbleUI), a desktop UI library for [Clojure](https://clojure.org) that draws everything itself with Skia: the board, the pieces and the buttons are all Humble UI components, and nothing is drawn by hand.
+A game of checkers for the Mac and Linux, in Dark and Light pieces on a board of black and gold. You play American checkers (English draughts) against the computer. It was built to try [Humble UI](https://github.com/HumbleUI/HumbleUI), a desktop UI library for [Clojure](https://clojure.org) that draws everything itself with Skia: the board, the pieces and the buttons are all Humble UI components, and nothing is drawn by hand.
 
 <img src="docs/screenshots/selected.png" width="480" alt="The Cleckers window in the middle of a game: brown and cream pieces on a black and gold board, two of them kings with crowns, one brown piece outlined in blue with a blue dot on the square it can move to, the piece counts above and the buttons below">
 

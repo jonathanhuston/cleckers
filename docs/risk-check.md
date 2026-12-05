@@ -13,6 +13,8 @@ What was tried, what happened, and what it means, kept from the first day. The h
 | Seeing the result without a window | Yes. A component tree draws into an off-screen Skija surface and saves as a PNG. | 4 Dec 2026 |
 | Clicking without a window | Yes, with one stub (see below). | 4 Dec 2026 |
 | Dev loop | Yes. A reload repaints the open window (paint count 2 to 3). | 4 Dec 2026 |
+| A board built from components | Yes: `ui/grid`, `ui/rect`, `ui/clickable`, `ui/stack`, `ui/padding`, `ui/svg`, no canvas anywhere. | 4 Dec 2026 |
+| Animation | Yes, with components: a signal ticked every 8 ms while a piece slides. 60 frames a second in the real window. | 4 Dec 2026 |
 | Menus | None. JWM 0.4.25 has no menu class in its jar. Controls are in the window and on keys. | 4 Dec 2026 |
 
 ## Notes
@@ -87,3 +89,107 @@ position's moves and then for its `result`).
 
 The levels in `logic/levels` come from this: depths 1, 3, 5 and 8 for levels 1 to 4, and level 5
 as deep as two seconds allow.
+
+## The view (Tasks 5 and 6)
+
+### What the board is made of
+
+No `ui/canvas` anywhere. The 64 squares are a `ui/grid` with eight stretch columns and rows; each
+square is a `ui/clickable` around a `ui/stack` of `ui/rect`s. A piece is a stack of rounded
+`ui/rect`s (a radius far larger than the square makes a circle; Skia clamps it) with stroke
+paints for the rim and grooves. The crown is a `ui/svg` given the SVG as a byte array made once:
+`ui/svg` keeps its picture for as long as `:src` is the same object.
+
+### Sizes are functions of the "container size", and that is not the parent's size
+
+This is the thing to know about Humble UI's layout at this commit. `ui/size`, `ui/padding` and
+`ui/gap` take numbers (points) or functions of a size. The size they are given is the
+`container-size` handed down the tree while drawing, which starts as the window's content size
+and changes only where a node changes it:
+
+- `ui/padding` passes on the container less its padding (and, a bug, takes the left and right
+  padding off the height too, which does not matter with equal padding all round);
+- a `ui/column` passes a stretch child the height it gave it;
+- `ui/size` with both dimensions passes on exactly that size;
+- `ui/grid`, `ui/stack`, `ui/align`, `ui/rect` and `ui/clickable` pass it on unchanged, and
+  `ui/grid` lays out its columns from it, not from the rectangle it was given.
+
+`ui/translate` is the exception: its `:dx` and `:dy` functions get its own bounds.
+
+So the board is `[ui/center [ui/size {:width side :height side} ...]]` with
+`side = (fn [{:keys [width height]}] (min width height))`, inside the column's stretch child:
+that makes the square and sets the container to the board for everything inside it. A piece's
+margins are then fractions of a square written as `(/ width 8)`. On the layer where a piece
+slides, a `ui/size` of one square has changed the container again, so the same piece is drawn
+with `(/ width 1)`: `view/piece-view` takes that divisor as an argument. The first version did
+not, and the sliding piece came out oversized with no rim.
+
+`ui/with-bounds` sounds like the way to learn a size, but it too passes the container size, not
+the node's rectangle.
+
+### Re-rendering
+
+A component function is called again whenever its element is not `identical?` to the last one,
+so every state change re-renders all 64 squares. That is fast enough not to matter. A component
+is also re-rendered when a signal it read changes, and only that component: the moving piece
+reads the progress signal, so a tick during a slide re-renders one small component, not the
+board.
+
+Humble UI catches an exception thrown by a component and draws a red error box in its place
+(`ui/make`), logging through `util/log-error`. A headless test therefore cannot rely on an
+exception escaping: `cleckers.harness` collects what `util/log-error` is given.
+
+### Animation
+
+Humble UI has no animation helper for application code. Of the three ways the design listed, the
+first worked and the other two were not needed:
+
+- `main` keeps a signal `*progress` holding `{:id anim-id :t 0..1}` and, while a hop slides, a
+  `util/schedule` timer every 8 ms sets `:t` from the clock. Resetting a signal from the timer
+  thread is safe: Humble UI's own animated images request frames from that thread.
+- The view's `moving-piece` reads it and places the piece with `ui/translate`, whose `:dx` and
+  `:dy` are functions of the board's size.
+- The signal carries the id of the hop it is for, and the view counts it only when the id
+  matches. Otherwise the first frame of a new hop could be drawn with the old hop's `:t` of 1.
+
+Measured in the real window with `clojure -Srepro -M:dev -m cleckers.frames` on 4 December 2026
+(a 220 ms hop; the design asks for at least ten frames, none more than 40 ms apart):
+
+| Slide | Frames | Longest gap | Mean gap |
+|---|---|---|---|
+| Human, first of the session | 11 | 33.3 ms | 18.3 ms |
+| Computer's reply | 13 | 24.1 ms | 16.6 ms |
+| Human | 13 | 18.4 ms | 16.7 ms |
+| Computer's reply | 13 | 18.4 ms | 16.5 ms |
+| Human | 13 | 18.3 ms | 16.6 ms |
+| Computer's reply | 13 | 18.6 ms | 16.7 ms |
+
+That is the display's 60 frames a second. The first slide after launch is a little rougher while
+the JIT warms up.
+
+### Controls
+
+`ui/switch` and `ui/checkbox` draw themselves in fixed colours (the switch's blue is a constant
+in `switch.clj`), and `ui/button`'s styles are a fixed map, so none of them can take the Cordoba
+colours. The controls are `ui/clickable` around a `ui/rect` and a `ui/label`, with the
+clickable's child given as a function of its state for the hover colour.
+
+### Keys
+
+Letters arrive as `{:event :key :key :n :modifiers #{...} :pressed? true}`; Command is
+`:mac-command`. `ui/key-listener` at the top of the tree sees every key the children do not
+take.
+
+### The window has no minimum size
+
+JWM 0.4.25 has no call to set one. Below about 520 points wide the controls are clipped on the
+right, and at 200 by 200 the status line and the piece counts overlap. Nothing throws and the
+board stays square. Not fixed.
+
+### Driving the real window from a script
+
+`clojure -Srepro -M:dev -m cleckers.dev --port 5599` opens the window and a socket REPL;
+`printf '(cleckers.main/dispatch! {:event :square-clicked :cell 40})\n' | nc -w 2 localhost 5599`
+then plays in it, and `@cleckers.main/*state` can be read back. Checked this way: a move slides,
+the search answers on its own thread, the reply slides, undo takes both back, and changing the
+level writes the prefs file.

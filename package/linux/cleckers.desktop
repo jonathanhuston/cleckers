@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Cleckers
+GenericName=Checkers
+Comment=American checkers against the computer
+Exec="@APP@/bin/Cleckers"
+Icon=@APP@/lib/Cleckers.png
+Terminal=false
+Categories=Game;BoardGame;
+Keywords=checkers;draughts;board;
+StartupWMClass=Cleckers

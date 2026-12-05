@@ -252,6 +252,14 @@
                                (window-opts (:on-event opts))
                                (dissoc opts :on-event))
                         *app))
+     ;; The X11 window class is how a desktop finds the window's entry and icon
+     ;; (StartupWMClass in package/linux/cleckers.desktop). Called by reflection:
+     ;; only JWM's X11 window has the method.
+     (when zoomed?
+       (try
+         (clojure.lang.Reflector/invokeInstanceMethod
+          @*window "setClassHint" (object-array ["cleckers" "Cleckers"]))
+         (catch Throwable t (report "the window's class was not set" t))))
      ;; On the window's thread, once there is a window: the search for the
      ;; computer's first move, when it plays Dark.
      (run! run-effect! effects))))

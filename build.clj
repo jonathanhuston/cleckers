@@ -1,6 +1,6 @@
 (ns build
-  "Packaging: `clojure -Srepro -T:build package` makes target/dist/Cleckers.app.
-  Other entry points: clean, uber, icon, and release (a signed, notarised app and its zip;
+  "Packaging: `clojure -Srepro -T:build package` makes target/dist/Cleckers.app on a Mac, and
+  target/dist/Cleckers with its tar.gz on Linux. Other entry points: clean, uber, icon, and release (a signed, notarised app and its zip;
   see `release`)."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
@@ -29,16 +29,26 @@
 ;; whenever the dependencies change.
 (def modules "java.base,java.sql,jdk.unsupported")
 
-;; Humble UI depends on Skija's native jars for all four platforms; a Mac app needs one.
+;; The package is for the machine that builds it: an Apple-silicon Mac, or Linux on x64 (the
+;; only Linux Skija has a library for).
+(def linux? (str/includes? (str/lower-case (System/getProperty "os.name" "")) "linux"))
+
+;; Humble UI depends on Skija's native jars for all four platforms; an app needs one.
 (def other-platforms
-  '[io.github.humbleui/skija-windows-x64
-    io.github.humbleui/skija-linux-x64
-    io.github.humbleui/skija-macos-x64])
+  (if linux?
+    '[io.github.humbleui/skija-windows-x64
+      io.github.humbleui/skija-macos-x64
+      io.github.humbleui/skija-macos-arm64]
+    '[io.github.humbleui/skija-windows-x64
+      io.github.humbleui/skija-linux-x64
+      io.github.humbleui/skija-macos-x64]))
 
 ;; JWM keeps every platform's library at the top of one jar. Apple's notary service looks
 ;; inside jars and wants every Mac library signed, so the ones this app cannot load stay out.
 (def unused-natives
-  ["^jwm_.*\\.dll$" "^libjwm_.*\\.so$" "^libjwm_x64\\.dylib$"])
+  (if linux?
+    ["^jwm_.*\\.dll$" "^libjwm_.*\\.dylib$" "^libjwm_arm64\\.so$"]
+    ["^jwm_.*\\.dll$" "^libjwm_.*\\.so$" "^libjwm_x64\\.dylib$"]))
 
 ;; The project's own deps only: no user-level deps.edn, no aliases.
 (defn- basis [] (b/create-basis {:project "deps.edn" :user nil}))
@@ -116,7 +126,7 @@
 ;; package/resources/Info.plist is jpackage's own app plist template with two changes: the
 ;; NSMicrophoneUsageDescription entry is removed (a board game never records), and the minimum
 ;; system is 11.0, the first macOS on Apple silicon.
-(defn package
+(defn- package-mac
   "Build target/dist/Cleckers.app. With `:identity` (a \"Developer ID Application: Name (TEAM)\"
   certificate in the keychain) the app and the native libraries in its jar are signed with it,
   with the hardened runtime, ready for notarisation; without it the app is ad-hoc signed, which
@@ -156,6 +166,66 @@
     (println "built" (str app))
     app))
 
+(defn- drop-missing-includes!
+  "Removes from a java.security file each `include` of a file that is not beside it. Fedora's
+  JDK adds one for its system-wide crypto policies, under conf/security/redhat; jlink copies
+  the line and not the folder, and the runtime then throws the first time anything asks for
+  a security property (Clojure does, for a random UUID). Without the line the file is the
+  JDK's own."
+  [^java.io.File file]
+  (let [lines (str/split-lines (slurp file))
+        missing? (fn [line]
+                   (when-let [[_ target] (re-matches #"include\s+(\S+)" line)]
+                     (or (str/includes? target "${")
+                         (not (.exists (io/file (.getParentFile file) target))))))
+        kept (remove missing? lines)]
+    (when (not= (count kept) (count lines))
+      (spit file (str (str/join "\n" kept) "\n"))
+      (println "dropped" (- (count lines) (count kept)) "include(s) of missing files from" (str file)))))
+
+(defn- package-linux
+  "Build target/dist/Cleckers, a folder holding bin/Cleckers, its own trimmed Java and
+  install.sh (see package/linux/), and target/dist/Cleckers-<version>-linux-x64.tar.gz of it. Nothing is signed: Linux does not ask."
+  []
+  (clean nil)
+  (uber nil)
+  (b/delete {:path input-dir})
+  (b/copy-file {:src jar-file :target (str input-dir "/cleckers.jar")})
+  (run-tool!
+   ["jpackage" "--type" "app-image"
+    "--name" app-name
+    "--app-version" version
+    "--copyright" "© 2026 Jonathan Huston"
+    "--icon" icon-png
+    "--input" input-dir
+    "--main-jar" "cleckers.jar"
+    "--main-class" "cleckers.main"
+    "--java-options" "--enable-native-access=ALL-UNNAMED"
+    "--add-modules" modules
+    ;; jpackage's own jlink options, plus one. A distribution's JDK (Fedora's) has no jmods
+    ;; folder, so jlink links from the running JDK, and refuses when the distribution has
+    ;; edited a file in it (conf/security/java.security) unless told that is all right.
+    "--jlink-options" (str "--strip-native-commands --strip-debug --no-man-pages"
+                           " --no-header-files --ignore-modified-runtime")
+    "--dest" dist-dir])
+  (let [app (io/file dist-dir app-name)
+        tar (io/file dist-dir (str app-name "-" version "-linux-x64.tar.gz"))]
+    (drop-missing-includes! (io/file app "lib/runtime/conf/security/java.security"))
+    ;; install.sh copies the folder into the user's home and writes the desktop entry from
+    ;; the template, which needs the folder's final path.
+    (doseq [name ["install.sh" "cleckers.desktop"]]
+      (b/copy-file {:src (str "package/linux/" name) :target (str (io/file app name))}))
+    (.setExecutable (io/file app "install.sh") true false)
+    (run-tool! ["tar" "-czf" (str tar) "-C" dist-dir app-name])
+    (println "built" (str app) "and" (str tar))
+    app))
+
+(defn package
+  "Build the app for the machine this runs on: target/dist/Cleckers.app on a Mac (see
+  `package-mac` for `:identity`), target/dist/Cleckers and its tar.gz on Linux."
+  [opts]
+  (if linux? (package-linux) (package-mac opts)))
+
 (defn- tool-output
   "Run a command, echo what it prints, and return [exit-code output]."
   [cmd]
@@ -183,7 +253,10 @@
   (when-not (and identity notary-profile)
     (binding [*out* *err*] (println "release needs :identity and :notary-profile (see its docstring)"))
     (System/exit 2))
-  (let [app (package opts)
+  (when linux?
+    (binding [*out* *err*] (println "release signs and notarises for the Mac; on Linux, use package"))
+    (System/exit 2))
+  (let [app (package-mac opts)
         zip (io/file dist-dir (str app-name "-" version "-mac-arm64.zip"))]
     (zip-app! app zip)
     (let [[code out] (tool-output ["xcrun" "notarytool" "submit" (str zip)

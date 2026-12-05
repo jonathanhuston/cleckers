@@ -8,13 +8,13 @@ A game of checkers for the Mac, in Dark and Light pieces on a board of black and
 
 **To play**, download the zip from the [latest release](https://github.com/jonathanhuston/cleckers/releases/latest), open it, and drag Cleckers to your Applications folder. It needs an Apple-silicon Mac and nothing else, since Java is inside the app, and it opens without a security warning, since the app is signed and notarised. It was built and tested on macOS 27.2; earlier versions are untested.
 
-**To run it from source**, you need a JDK (developed with OpenJDK 27) and the [Clojure CLI](https://clojure.org/guides/install_clojure) (1.12.7). It was developed on an Apple-silicon Mac, and the packaging is for that; Humble UI also runs on Linux under X11 (and XWayland), where the window's contents are zoomed to fit the window, and on Windows, which has not been tried.
+**To run it from source**, you need a JDK (developed with OpenJDK 27) and the [Clojure CLI](https://clojure.org/guides/install_clojure) (1.12.7). It was developed on an Apple-silicon Mac and also runs on Linux (x64, under X11 or XWayland), where the window's contents are zoomed to fit the window; packaging works on both. Humble UI runs on Windows too, which has not been tried.
 
 ```sh
 git clone https://github.com/jonathanhuston/cleckers.git
 cd cleckers
 clojure -Srepro -M:run               # the game in its window
-clojure -Srepro -T:build package     # target/dist/Cleckers.app
+clojure -Srepro -T:build package     # Mac: target/dist/Cleckers.app; Linux: target/dist/Cleckers/ and a tar.gz of it
 ```
 
 The first run fetches Humble UI from GitHub at a pinned commit, and Skia's native libraries from Maven. `-Srepro` keeps a user-level `deps.edn` out of it.
@@ -88,6 +88,8 @@ clojure -Srepro -T:build release \
 ```
 
 This signs the app and the two native libraries inside its jar, sends it to Apple, staples the ticket that comes back, and leaves `target/dist/Cleckers-<version>-mac-arm64.zip`. That zip is what a release carries.
+
+On Linux, `package` leaves `target/dist/Cleckers-<version>-linux-x64.tar.gz`: unpack it anywhere and run `Cleckers/bin/Cleckers`, or run `Cleckers/install.sh`, which copies the folder to `~/.local/share/cleckers` and adds Cleckers to the desktop's applications (`install.sh --uninstall` removes both). Java is inside it, and nothing is signed.
 
 ## Things worth knowing before changing it
 

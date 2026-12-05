@@ -17,7 +17,7 @@ What was tried, what happened, and what it means, kept from the first day. The h
 | Animation | Yes, with components: a signal ticked every 8 ms while a piece slides. 60 frames a second in the real window. | 4 Dec 2026 |
 | Packaging | Yes: `jpackage` with a `jlink` runtime of three modules, 70 MB. | 4 Dec 2026 |
 | Signing and notarising | Accepted first time, with the two native libraries signed inside the jar. | 4 Dec 2026 |
-| Fedora | Not tried. Needs Jonathan's ThinkPad. | |
+| Fedora | Yes: runs, packages and installs, after two changes for Linux (see "Fedora"). Jonathan has played it there. | 5 Dec 2026 |
 | Menus | None. JWM 0.4.25 has no menu class in its jar. Controls are in the window and on keys. | 4 Dec 2026 |
 
 ## Notes
@@ -303,6 +303,30 @@ Drawn by the app's own components (`dev/cleckers/icon.clj`): a Dark king over fo
 the board, clipped to a rounded square, rendered at 1024 pixels and turned into an `.icns` with
 `sips` and `iconutil` by `clojure -Srepro -T:build icon`.
 
+## Fedora (added 5 December 2026)
+
+Fedora 45 on x64, GNOME 51.1 on Wayland, a 4608 by 2592 laptop display. JWM is an X11 library,
+so the window runs under XWayland. `clojure -Srepro -M:run` ran on OpenJDK 25.0.5; the package
+was built with the `jpackage` of OpenJDK 27.0.1. All 74 tests pass there.
+
+| What | Result |
+|---|---|
+| The window | Opens, draws, takes clicks, drags and keys. Resize events arrive as on the Mac. |
+| The display's scale | **3.75**, not the Mac's 2: JWM takes it from `Xft.dpi`, which GNOME sets to 360 here. The 720 by 860 point window was 2700 by 3225 pixels, taller than the screen, and in any window that fitted the controls were cut off, being a fixed size in points. |
+| The fix | On `:x11` only, `main` opens the window no taller than 85% of the screen (`opening-size`) and draws the view inside `ui/with-context {:scale ...}`, the scale set from each `:window-resize` so that the 720 by 860 design fills the window (`zoom`, `root`). Board, text and controls now grow and shrink together. The Mac takes neither path. |
+| Labels and a changed scale | A `ui/label` keeps the font it was first given when only the scale in its context changes: the pills rescaled and the captions did not. The zoomed element is therefore keyed on the scale, so Humble UI builds the tree afresh at each resize step. |
+| Packaging | `clojure -Srepro -T:build package` makes `target/dist/Cleckers/` (85 MB) and `Cleckers-0.1.0-linux-x64.tar.gz` (41 MB), with `libskija.so` and `libjwm_x64.so` in the jar and the same three-module runtime. x64 only: Skija has no Linux arm64 library. Nothing is signed. |
+| Fedora's JDK | It has no `jmods` folder, so `jlink` links from the running JDK, and refuses because Fedora has edited `conf/security/java.security`; `--ignore-modified-runtime` lets it. The copied file then `include`s `redhat/crypto-policies.properties`, which is not copied, and the bundled app threw `NoSuchFileException` on its first random UUID, leaving components unloaded. The build drops that line, which leaves the JDK's own file. |
+| Installing | `install.sh` in the package copies the folder to `~/.local/share/cleckers` and writes a desktop entry; `--uninstall` removes both. No root access. |
+| The window's class | JWM sets none, so GNOME could not tie the window to the entry. `main` sets it on `:x11` (`"cleckers", "Cleckers"`, read back with `xprop`), matching the entry's `StartupWMClass`. |
+
+Seen by Jonathan: the window opens within the screen with both rows of controls whole, the
+controls scale with the board on resizing, Cleckers is in GNOME's application grid with its
+icon, and the running window sits under that icon in the dock.
+
+Not tried: another distribution, a desktop other than GNOME, a plain X11 session, a display
+with a scale of 1 or 2, and the Mac package since `build.clj` was split by platform.
+
 ## For Jonathan to check by eye
 
 A program has checked everything it can: the tests draw and click the real components, the
@@ -335,4 +359,5 @@ Nobody has yet looked at the real window. In `target/dist/Cleckers.app`:
     outside it, then come back: the piece should not be stuck to the pointer. A multiple jump
     can be dragged hop by hop, or mixed with clicks.
 
-Also not checked: the app on another Mac, on an Intel Mac (it is arm64 only), and on Fedora.
+Also not checked: the app on another Mac and on an Intel Mac (it is arm64 only). Fedora has
+its own section above.

@@ -16,7 +16,8 @@ clojure -Srepro -M:dev -m cleckers.shots             # screenshots of scripted s
 clojure -Srepro -M:dev -m cleckers.play              # whole games: clicked, dragged, twenty computer against itself
 clojure -Srepro -M:dev -m cleckers.bench             # search speed
 clojure -Srepro -M:dev -m cleckers.frames            # frame intervals while a piece slides and is dragged, in the real window
-clojure -Srepro -T:build package                     # target/dist/Cleckers.app, signed for this Mac only
+clojure -Srepro -T:build package                     # Mac: target/dist/Cleckers.app, signed for this Mac only
+                                                     # Linux: target/dist/Cleckers/ and Cleckers-<version>-linux-x64.tar.gz
 clojure -Srepro -T:build icon                        # package/icon-1024.png and package/Cleckers.icns
 clojure -Srepro -T:build release :identity '"Developer ID Application: ..."' :notary-profile '"..."'
 ```
@@ -36,8 +37,9 @@ Always `-Srepro`: the user-level `deps.edn` adds ClojureScript and rebel-readlin
   namespace.
 - `dev/cleckers/`: `harness.clj` (the component tree with no window: draw, click, run effects
   synchronously), `shots.clj`, `play.clj`, `bench.clj`, `frames.clj`, `icon.clj`, `dev.clj`.
-- `package/`: the icon, `entitlements.plist`, and `resources/Info.plist` (jpackage's template
-  without the microphone entry).
+- `package/`: the icon, `entitlements.plist`, `resources/Info.plist` (jpackage's template
+  without the microphone entry), and `linux/` (`install.sh` and the desktop entry it fills in,
+  both put in the Linux package; the entry's `StartupWMClass` is the window class `main` sets).
 - `docs/`: the design and plan (`superpowers/`), the risk check, the Humble UI notes, mockups,
   screenshots, the old handoff.
 
@@ -112,6 +114,10 @@ Always `-Srepro`: the user-level `deps.edn` adds ClojureScript and rebel-readlin
 - **`jdeps` on the uberjar fails** on Skija's `module-info.class`; unpack the jar, delete those
   files and run it on the folder. It then names `java.desktop`, which only Clojure's unused
   Swing helpers want; the bundle leaves it out (`build/modules`).
+- **Fedora's JDK has no `jmods` and an edited `java.security`.** jlink then links from the
+  running JDK and needs `--ignore-modified-runtime`; the copied file `include`s a
+  `conf/security/redhat` folder that is not copied, so the bundle throws on its first random
+  UUID. `build/package-linux` passes the option and drops the line.
 - **Notarising looks inside the jar.** The two native libraries the app loads (`libskija.dylib`,
   `libjwm_arm64.dylib`) are signed inside it; the other platforms' libraries are left out of it.
 - **The native window cannot be seen from a program.** Check what a program can (the harness

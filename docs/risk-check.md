@@ -63,3 +63,27 @@ the namespace; `clj-reload` keeps `defonce` values across reloads. `cleckers.mai
 Humble UI has no animation helper. Its own animated components (`ui/switch`, animated images)
 read `util/now` while drawing and call `window/request-frame` until the animation is over.
 `ui/translate` takes `:dx` and `:dy` as numbers or as functions of the container size.
+
+## Search speed (Task 3)
+
+`clojure -Srepro -M:dev -m cleckers.bench`, 4 December 2026, after a 1.5 s warm-up:
+
+| Position | Budget | Depth reached | Nodes | Nodes/s |
+|---|---|---|---|---|
+| Opening | 0.5 s | 7 | 56,427 | 112,700 |
+| Opening | 1 s | 8 | 113,517 | 113,400 |
+| Opening | 2 s | 8 | 228,273 | 114,100 |
+| Middlegame | 0.5 s | 10 | 62,244 | 124,300 |
+| Middlegame | 1 s | 10 | 122,717 | 122,600 |
+| Middlegame | 2 s | 11 | 246,629 | 123,300 |
+
+The middlegame to a fixed depth: depth 4 in 2 ms, depth 6 in 13 ms, depth 8 in 82 ms.
+
+Plain persistent vectors and maps, no bitboards, no transposition table: about 115,000 nodes a
+second, which is plenty for checkers at these depths. Two things in `rules` keep `play` from
+generating the moves a second time: each move carries the position it was generated for as
+metadata, and the rules keep the last `legal-moves` answer by identity (the search asks for a
+position's moves and then for its `result`).
+
+The levels in `logic/levels` come from this: depths 1, 3, 5 and 8 for levels 1 to 4, and level 5
+as deep as two seconds allow.

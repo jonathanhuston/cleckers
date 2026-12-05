@@ -1,6 +1,6 @@
 # Cleckers
 
-American checkers for the Mac, human against computer, built to try Clojure with Humble UI. The
+American checkers for the Mac and Linux, human against computer, built to try Clojure with Humble UI. The
 whole interface is Humble UI components; nothing is drawn on a canvas. The design is
 `docs/superpowers/specs/2026-12-04-cleckers-design.md`; what was learned on the way is
 `docs/risk-check.md`; how Humble UI compares with the earlier stacks is `docs/humble-ui-notes.md`;

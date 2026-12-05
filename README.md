@@ -101,7 +101,7 @@ On Linux, `package` leaves `target/dist/Cleckers-<version>-linux-x64.tar.gz`: un
 
 ## History and credits
 
-Cleckers was written in December 2026 by Jonathan Huston, using Claude. It is one of a series of small board games written to try a way of building a Mac app: [Cléchecs](https://github.com/jonathanhuston/clechecs) (chess, with cljfx and JavaFX), [Desdemona](https://github.com/jonathanhuston/desdemona) (Reversi, with Tauri and ClojureScript) and [Iago](https://github.com/jonathanhuston/iago) (Reversi, in Racket) came before it. The colours are from his Qirkat.
+Cleckers was written in December 2026 by Jonathan Huston, using Claude. It is one of a series of small board games written to try a way of building a Mac app, and this one runs on Linux too: [Cléchecs](https://github.com/jonathanhuston/clechecs) (chess, with cljfx and JavaFX), [Desdemona](https://github.com/jonathanhuston/desdemona) (Reversi, with Tauri and ClojureScript) and [Iago](https://github.com/jonathanhuston/iago) (Reversi, in Racket) came before it. The colours are from his Qirkat.
 
 The app is built on [Clojure](https://clojure.org) and [Humble UI](https://github.com/HumbleUI/HumbleUI) by Nikita Prokopov, which draws with [Skija](https://github.com/HumbleUI/Skija) in a window from [JWM](https://github.com/HumbleUI/JWM). The search follows Desdemona's.
 

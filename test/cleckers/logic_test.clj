@@ -466,3 +466,144 @@
                      empty-row empty-row] :dark)]
       (is (= #{} (flagged capture :must-capture?)))
       (is (= "You must capture" (:text (logic/status capture)))))))
+
+;; ------------------------------------------------------------ drag and drop
+
+(defn- press [s cell]
+  (first (logic/step s {:event :square-pressed :cell cell})))
+
+(defn- release [s cell]
+  (first (logic/step s {:event :pointer-released :cell cell})))
+
+(deftest pressing-a-piece-picks-it-up
+  (let [s (press (fresh) 40)]
+    (is (= 40 (:selected s)))
+    (is (:dragging? s))
+    (is (= {:piece :d :cell 40} (logic/carried s)))
+    (is (= #{40} (flagged s :selected?)))
+    (is (= #{40} (flagged s :moving?)) "the grid leaves its square empty while it is carried")
+    (is (= #{33} (flagged s :target?)))
+    (is (nil? (logic/motion s))))
+  (testing "a piece that cannot move, an enemy piece and an empty square are not picked up"
+    (doseq [cell [56 17 33]]
+      (let [s (press (fresh) cell)]
+        (is (nil? (:selected s)))
+        (is (not (:dragging? s)))
+        (is (nil? (logic/carried s)))))))
+
+(deftest press-and-release-on-one-square-is-a-click
+  (testing "on a piece: picked up, and it stays in hand"
+    (let [s (-> (fresh) (press 40) (release 40))]
+      (is (= 40 (:selected s)))
+      (is (not (:dragging? s)))
+      (is (nil? (logic/carried s)))
+      (is (= #{} (flagged s :moving?)))))
+  (testing "on the piece already in hand: put down"
+    (let [s (-> (fresh) (press 40) (release 40) (press 40) (release 40))]
+      (is (nil? (:selected s)))))
+  (testing "on another piece: that one instead"
+    (is (= 42 (:selected (-> (fresh) (press 40) (release 40) (press 42) (release 42))))))
+  (testing "on a landing square: the piece slides there, as a click always did"
+    (let [s (-> (fresh) (press 40) (release 40) (press 33) (release 33))]
+      (is (= {:from 40 :path [33] :captures []} (:move (:anim s))))
+      (is (= [33] (:hops s)))))
+  (testing "on a square it cannot go to: put down"
+    (is (nil? (:selected (-> (fresh) (press 40) (release 40) (press 20) (release 20))))))
+  (testing "pressed on one empty square and released on another: nothing"
+    (let [s (-> (fresh) (press 40) (release 40))]
+      (is (= s (-> s (press 33) (release 35)))))))
+
+(deftest dropping-a-piece-on-a-landing-square-moves-it-at-once
+  (let [carrying (press (fresh) 40)
+        [s effects] (logic/step carrying {:event :pointer-released :cell 33})]
+    (is (nil? (:anim s)) "no slide: the piece is already there")
+    (is (not (:dragging? s)))
+    (is (= :d (get-in s [:pos :board 33])))
+    (is (nil? (get-in s [:pos :board 40])))
+    (is (:thinking? s))
+    (is (= 1 (count (searches effects))))
+    (is (= 1 (count (:history s))))
+    (testing "undo takes it back"
+      (is (= (r/start rules) (:pos (first (logic/step s {:event :undo}))))))))
+
+(deftest dropping-a-piece-anywhere-else-puts-it-back-in-hand
+  (doseq [cell [20 35 41 nil]]
+    (let [[s effects] (logic/step (press (fresh) 40) {:event :pointer-released :cell cell})]
+      (is (= [] effects))
+      (is (= (r/start rules) (:pos s)))
+      (is (= 40 (:selected s)) (str "dropped on " cell))
+      (is (not (:dragging? s)))
+      (is (nil? (logic/carried s))))))
+
+(deftest a-multiple-jump-by-dragging
+  (let [s (with-position (fresh) two-captures :dark)
+        start-pos (:pos s)
+        [s effects] (logic/step (press s 40) {:event :pointer-released :cell 26})]
+    (is (= [] effects))
+    (is (nil? (:anim s)))
+    (is (= [26] (:hops s)))
+    (is (= start-pos (:pos s)) "not played until the last hop")
+    (is (= "Keep jumping" (:text (logic/status s))))
+    (is (= :d (:piece (square s 26))))
+    (is (nil? (:piece (square s 33))))
+    (is (= #{12} (flagged s :target?)))
+    (testing "only the piece in hand can be picked up again"
+      (is (not (:dragging? (press s 46))))
+      (is (= s (-> s (press 46) (release 46))))
+      (is (= s (-> s (press 26) (release 26))) "and it cannot be put down"))
+    (testing "the next hop dragged"
+      (let [carrying (press s 26)]
+        (is (= {:piece :d :cell 26} (logic/carried carrying)))
+        (is (= #{26} (flagged carrying :moving?)))
+        (let [[done effects] (logic/step carrying {:event :pointer-released :cell 12})]
+          (is (= :d (get-in done [:pos :board 12])))
+          (is (= 2 (count (filter #{:l} (get-in done [:pos :board])))))
+          (is (= [] (:hops done)))
+          (is (= 1 (count (searches effects)))))))
+    (testing "the next hop clicked instead: it slides"
+      (let [sliding (-> s (press 12) (release 12))]
+        (is (= 1 (:hop (:anim sliding))))
+        (is (= :d (get-in (first (settle sliding)) [:pos :board 12])))))
+    (testing "undo while carrying goes back to the start of the move"
+      (let [[undone _] (logic/step (press s 26) {:event :undo})]
+        (is (= [] (:hops undone)))
+        (is (not (:dragging? undone)))
+        (is (nil? (:selected undone)))))))
+
+(deftest a-dropped-move-that-crowns
+  (let [s (with-position (fresh)
+            [empty-row ". . d . . . . ." empty-row empty-row
+             empty-row empty-row ". l . . . . . ." empty-row] :dark)
+        s (-> s (press 10) (release 1))]
+    (is (= :D (get-in s [:pos :board 1])))))
+
+(deftest presses-at-the-wrong-time
+  (testing "while the computer thinks"
+    (let [[s _] (settle (-> (fresh) (click 40) (click 33)))]
+      (is (= [s []] (logic/step s {:event :square-pressed :cell 42})))
+      (is (= [s []] (logic/step s {:event :pointer-released :cell 42})))))
+  (testing "while a piece slides"
+    (let [s (-> (fresh) (click 40) (click 33))]
+      (is (= [s []] (logic/step s {:event :square-pressed :cell 42})))
+      (is (= [s []] (logic/step s {:event :pointer-released :cell 35})))))
+  (testing "a release with nothing pressed"
+    (let [s (fresh)]
+      (is (= [s []] (logic/step s {:event :pointer-released :cell 40})))
+      (is (= [s []] (logic/step s {:event :pointer-released :cell nil})))))
+  (testing "a press while still carrying, the release having been lost outside the window"
+    (let [s (-> (fresh) (press 40) (press 42))]
+      (is (= 42 (:selected s)))
+      (is (= {:piece :d :cell 42} (logic/carried s))))
+    (let [s (-> (fresh) (press 40) (press 20) (release 20))]
+      (is (not (:dragging? s)))
+      (is (nil? (:selected s)))))
+  (testing "a new game while carrying"
+    (let [[s _] (logic/step (press (fresh) 40) {:event :new-game})]
+      (is (not (:dragging? s)))
+      (is (nil? (logic/carried s))))))
+
+(deftest picking-up-by-pressing-clears-the-computers-marks
+  (let [[s _] (settle (-> (fresh) (click 40) (click 33)))
+        done (reply s (first (r/legal-moves rules (:pos s))))]
+    (is (= 2 (count (flagged done :last-move?))))
+    (is (= #{} (flagged (press done 42) :last-move?)))))

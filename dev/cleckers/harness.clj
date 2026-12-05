@@ -38,17 +38,24 @@
 (defn session
   "A component tree showing `state` in a window of `w` by `h` points.
   opts: :seed for the search's shuffle (default 1), :progress for the
-  sliding piece (default 0), :max-budget-ms to cap each search's time."
+  sliding piece (default 0), :drag [dx dy] in points for a carried piece,
+  :max-budget-ms to cap each search's time."
   ([state w h] (session state w h {}))
-  ([state w h {:keys [seed progress max-budget-ms] :or {seed 1 progress 0}}]
+  ([state w h {:keys [seed progress drag max-budget-ms] :or {seed 1 progress 0 drag [0 0]}}]
    (headless
     (let [*state (ui/signal state)
           *progress (ui/signal {:id (:id (:anim state)) :t progress})
+          signals {:*progress *progress
+                   :*drag (ui/signal {:dx (first drag) :dy (second drag)})
+                   :*over (atom nil)}
+          mouse (atom (util/ipoint 0 0))
           queue (atom clojure.lang.PersistentQueue/EMPTY)
           dispatch (fn [event] (swap! queue conj event) nil)
-          app (fn [] [view/screen @*state dispatch *progress])]
+          app (fn [] [view/screen @*state dispatch signals])]
       {:*state *state
        :*progress *progress
+       :signals signals
+       :mouse mouse
        :queue queue
        :dispatch dispatch
        :effects (atom [])
@@ -58,17 +65,23 @@
        :w w
        :h h}))))
 
-(defn- ctx [] {:window nil :scale scale :mouse-pos (util/ipoint 0 0)})
+(defn- ctx
+  "The drawing and event context; the mouse is wherever the session's last
+  mouse event left it."
+  ([] (ctx nil))
+  ([session]
+   {:window nil :scale scale
+    :mouse-pos (if session @(:mouse session) (util/ipoint 0 0))}))
 
 (defn draw!
   "Draws the tree; with a path, saves the picture there as a PNG."
   ([session] (draw! session nil))
-  ([{:keys [node w h]} path]
+  ([{:keys [node w h] :as session} path]
    (headless
     (let [pw (int (* w scale)) ph (int (* h scale))
           bounds (util/irect-xywh 0 0 pw ph)]
       (with-open [surface (Surface/makeRaster (ImageInfo/makeS32 pw ph ColorAlphaType/PREMUL))]
-        (protocols/-draw node (ctx) bounds (util/ipoint pw ph) bounds (.getCanvas surface))
+        (protocols/-draw node (ctx session) bounds (util/ipoint pw ph) bounds (.getCanvas surface))
         (when path
           (io/make-parents path)
           (with-open [image (.makeImageSnapshot surface)]
@@ -99,8 +112,10 @@
 
 (defn event!
   "Sends one Humble UI event map into the tree."
-  [{:keys [node]} event]
-  (headless (protocols/-event node (ctx) event)))
+  [{:keys [node mouse] :as session} event]
+  (when (and (:x event) (:y event))
+    (reset! mouse (util/ipoint (:x event) (:y event))))
+  (headless (protocols/-event node (ctx session) event)))
 
 (defn click!
   "A mouse click at a point, in pixels. The tree must have been drawn."
@@ -109,12 +124,28 @@
   (event! session {:event :mouse-button :button :primary :pressed? true :x x :y y})
   (event! session {:event :mouse-button :button :primary :pressed? false :x x :y y}))
 
+(defn press!
+  "The mouse button goes down at a point, in pixels."
+  [session x y]
+  (event! session {:event :mouse-move :x x :y y})
+  (event! session {:event :mouse-button :button :primary :pressed? true :x x :y y}))
+
+(defn move!
+  "The mouse moves to a point, in pixels."
+  [session x y]
+  (event! session {:event :mouse-move :x x :y y}))
+
+(defn release!
+  "The mouse button comes up at a point, in pixels."
+  [session x y]
+  (event! session {:event :mouse-button :button :primary :pressed? false :x x :y y}))
+
 (defn- nodes
   "Every node in the tree whose class has this simple name."
-  [{:keys [node]} simple-name]
+  [{:keys [node] :as session} simple-name]
   (let [found (atom [])]
     (headless
-     (ui/iterate node (ctx)
+     (ui/iterate node (ctx session)
                  (fn [n]
                    (when (= simple-name (.getSimpleName (class n)))
                      (swap! found conj n))
@@ -122,7 +153,7 @@
     @found))
 
 (defn clickables
-  "The clickable nodes in drawing order: the 64 squares, then the controls."
+  "The clickable nodes in drawing order: the controls under the board."
   [session]
   (nodes session "Clickable"))
 
@@ -155,6 +186,18 @@
   (draw! session)
   (let [[x y] (cell-point session cell)]
     (click! session x y)))
+
+(defn drag-cell!
+  "Presses in the middle of one cell, moves in three steps to the middle of
+  another, and lets go there. `to` may also be a point [x y] in pixels."
+  [session from to]
+  (draw! session)
+  (let [[x0 y0] (cell-point session from)
+        [x1 y1] (if (vector? to) to (cell-point session to))]
+    (press! session x0 y0)
+    (doseq [t [0.3 0.7 1.0]]
+      (move! session (+ x0 (* t (- x1 x0))) (+ y0 (* t (- y1 y0)))))
+    (release! session x1 y1)))
 
 (defn- shuffled [^Random rng coll]
   (let [list (ArrayList. ^java.util.Collection (vec coll))]

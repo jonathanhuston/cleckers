@@ -189,6 +189,39 @@ Measured again afterwards: the slide still draws 13 frames in 220 ms.
 A search that throws is reported on stderr and answered with the first legal move, so the game
 cannot be left saying "Thinking…".
 
+### Drag and drop (added 5 December 2026)
+
+Asked for by Jonathan after playing. Built from components, with no hit-testing by arithmetic:
+
+- Humble UI hands every mouse event to every node (containers pass events to all their
+  children), and a `ui/mouse-listener` tracks whether the pointer is over it. So each square is
+  one: its `:on-button` says the mouse went down on it, and its `:on-move` and `:on-out` keep an
+  atom, `*over`, holding the cell the pointer is on. `:on-out` clears it with `compare-and-set!`,
+  because the square the pointer has entered may be told before the one it has left.
+- A `ui/event-listener` at the top of the tree, with `:capture? true`, hears the button come up
+  anywhere in the window and dispatches `:pointer-released` with `@*over`. It has to capture:
+  without it a listener is not called when a child (a button under the board) took the event.
+- `ui/draggable` round the board reports `:delta-start`, how far the mouse has moved since it
+  went down, in points. That goes into a signal, and the carried piece is drawn that far from
+  its square with `ui/translate`, on the layer the sliding piece uses. The arglist in `ui.clj`
+  for `ui/draggable` (`:pos :on-dragging :on-drop`) is out of date: the only option is
+  `:on-drag`, and nothing reports a drop.
+- `ui/clickable` is gone from the squares; a click is the mouse going down and coming up on one
+  square, decided in `logic`.
+
+Checked headless (drags through the real tree in both orientations, off the board, onto a
+button; whole games played by dragging) and in the real window with real JWM events posted to
+it (`cleckers.frames`): a piece carried one square diagonally moved the signal by 81 points
+each way, 22 frames were painted during the drag with none more than 17 ms apart, and letting go
+on the landing square moved the piece with no slide.
+
+A `MouseButton` in a JWM `EventMouseButton` is a bit mask (1 for the primary button), not an
+index.
+
+Not possible to check from a program: what happens when the button is released outside the
+window. If JWM does not deliver that release the piece stays carried until the next press,
+which `logic` treats as a fresh press.
+
 ### Controls
 
 `ui/switch` and `ui/checkbox` draw themselves in fixed colours (the switch's blue is a constant
@@ -296,5 +329,10 @@ Nobody has yet looked at the real window. In `target/dist/Cleckers.app`:
 11. **Resizing**: the board stays square and centred. Below about 520 points wide the controls
     are clipped; that is known.
 12. **Level 5** feels strong and never takes much more than two seconds.
+13. **Dragging** (added 5 December 2026): a piece follows the pointer smoothly from the point
+    it was grabbed; dropped on a landing square it stays there with no slide; dropped anywhere
+    else it goes back to its square, still outlined. Drag one off the window and let go
+    outside it, then come back: the piece should not be stuck to the pointer. A multiple jump
+    can be dragged hop by hop, or mixed with clicks.
 
 Also not checked: the app on another Mac, on an Intel Mac (it is arm64 only), and on Fedora.

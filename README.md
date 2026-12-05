@@ -25,7 +25,7 @@ Dark moves first, and you play Dark unless you choose otherwise. Your side is at
 - You capture by jumping a piece next to yours into the empty square beyond. If you can capture, you must, and a multiple jump has to be carried through to its end. When there is a choice of captures, any will do.
 - A player who cannot move loses. The game is a draw when the same position comes up for the third time, or after 40 moves by each side with no capture and no man moved.
 
-Click one of your pieces to pick it up, then the square to move to. Clicking it again, or anywhere it cannot go, puts it down. A multiple jump is made one hop at a time: after each hop the piece waits for you to click its next landing square.
+Move a piece either way: drag it to the square you want and let go, or click it to pick it up and then click the square. Clicking the piece in hand again, or anywhere it cannot go, puts it down; a piece dropped somewhere it cannot go returns to its square, still in hand. A dragged piece lands at once; a clicked one slides. A multiple jump is made one hop at a time, each hop dragged or clicked: after each hop the piece waits for the next.
 
 - With **Show moves** on, as it is to begin with, a blue dot marks each square the piece in hand can go to, and when you have to capture, a blue ring marks each piece that can. With it off, the moves are the same without the marks; the piece in hand is still outlined.
 - With Show moves on, the computer's last move is outlined in blue until you pick up a piece. With it off, the computer just moves.
@@ -55,7 +55,7 @@ A move is a path, not a square: where a piece starts, the squares it lands on, a
 
 Effects are data: start a search, cancel it, save the settings, send an event after so many milliseconds. `main` carries them out, so every rule of play, from a multiple jump entered hop by hop to undo during a search, is tested as a plain function, with time driven by hand. The search runs on a thread of its own, and an answer that arrives after an undo or a new game is dropped. Every change to the state is made on the window's thread, because Humble UI's signals are not safe to change from any other.
 
-The board is a `ui/grid` of 64 `ui/clickable` squares. A piece is a stack of rounded `ui/rect`s with an SVG crown for a king. A piece in motion is lifted out of the grid onto a layer above it and placed with `ui/translate`, following a signal that a timer advances; only that one component is drawn again on each tick. `docs/humble-ui-notes.md` says how Humble UI was to work with, and how it compares with the stacks tried before it.
+The board is a `ui/grid` of 64 squares, each a `ui/mouse-listener` that says when the mouse goes down on it and keeps track of which square the pointer is over. A piece is a stack of rounded `ui/rect`s with an SVG crown for a king. A piece in motion is lifted out of the grid onto a layer above it and placed with `ui/translate`: a sliding piece follows a signal that a timer advances, and a dragged one follows a signal that `ui/draggable` sets to how far the mouse has moved. Only that one component is drawn again on each tick or movement. `docs/humble-ui-notes.md` says how Humble UI was to work with, and how it compares with the stacks tried before it.
 
 ## Tests
 
@@ -63,13 +63,13 @@ The board is a `ui/grid` of 64 `ui/clickable` squares. A piece is a stack of rou
 clojure -Srepro -M:test
 ```
 
-This tests the rules (including the number of positions reachable from the opening, to six plies, against the published figures), the search, the logic and the view. Humble UI can draw into a picture and take mouse events with no window, so the view's tests draw every screen, click the real squares and buttons, and play whole games against the real search by clicking.
+This tests the rules (including the number of positions reachable from the opening, to six plies, against the published figures), the search, the logic and the view. Humble UI can draw into a picture and take mouse events with no window, so the view's tests draw every screen, click and drag on the real squares and buttons, and play whole games against the real search both ways.
 
 ```sh
 clojure -Srepro -M:dev -m cleckers.shots     # pictures of scripted positions in docs/screenshots/
-clojure -Srepro -M:dev -m cleckers.play      # whole games: two by clicking, twenty computer against itself
+clojure -Srepro -M:dev -m cleckers.play      # whole games: clicked, dragged, and twenty computer against itself
 clojure -Srepro -M:dev -m cleckers.bench     # how fast the search is
-clojure -Srepro -M:dev -m cleckers.frames    # how smoothly a piece slides, in the real window
+clojure -Srepro -M:dev -m cleckers.frames    # how smoothly a piece slides and drags, in the real window
 clojure -Srepro -M:dev -m cleckers.dev --port 5555   # the window with a socket REPL; (cleckers.dev/reload)
 ```
 

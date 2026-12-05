@@ -4,8 +4,15 @@
   logic/status and logic/motion; it never asks the rules anything.
 
   The board is built from Humble UI's own components: a ui/grid of 64
-  ui/clickable squares, pieces from rounded ui/rects, and the piece in
-  motion on a layer above the grid, placed with ui/translate."
+  squares, pieces from rounded ui/rects, and the piece in motion (sliding,
+  or carried by the mouse) on a layer above the grid, placed with
+  ui/translate.
+
+  `signals` is what the window keeps that is not the game's state:
+    :*progress  a signal, {:id :t}: how far the hop with that id has slid
+    :*drag      a signal, {:dx :dy}: how far, in points, the mouse has
+                moved since it went down on the board
+    :*over      an atom: the cell the pointer is over, or nil"
   (:require [cleckers.logic :as logic]
             [io.github.humbleui.ui :as ui]))
 
@@ -113,11 +120,38 @@
     [piece-view piece]
     [ui/gap]))
 
+(ui/defcomp carried-piece
+  "The piece the mouse is carrying, drawn over the grid as far from its
+  square as the mouse has moved since picking it up. Only this component
+  reads the drag signal."
+  [carry flipped? *drag]
+  (let [{:keys [dx dy]} @*drag
+        [row col] (screen-cell (:cell carry) flipped?)]
+    [ui/translate {:dx (fn [{:keys [width]}] (+ (* width (/ col 8.0)) dx))
+                   :dy (fn [{:keys [height]}] (+ (* height (/ row 8.0)) dy))}
+     [ui/align {:x :left :y :top}
+      [ui/size {:width (fn [{:keys [width]}] (/ width 8.0))
+                :height (fn [{:keys [height]}] (/ height 8.0))}
+       [piece-view (:piece carry) 1]]]]))
+
 ;; -------------------------------------------------------------------- board
 
-(defn- square-view [sq motion dispatch *progress]
+(defn- square-view
+  "One square. It says when the mouse goes down on it, and keeps `*over`
+  up to date, so that when the button comes up anywhere the window knows
+  which square, if any, the pointer is on. Humble UI gives every square
+  every mouse event, so nothing here works a cell out from coordinates."
+  [sq motion dispatch {:keys [*progress *drag *over]}]
   (let [{:keys [cell playing? piece selected? target? must-capture? last-move? moving?]} sq]
-    [ui/clickable {:on-click (fn [_] (dispatch {:event :square-clicked :cell cell}))}
+    [ui/mouse-listener
+     {:on-button (fn [e]
+                   (when (and (:pressed? e) (= :primary (:button e)))
+                     (reset! *over cell)
+                     (reset! *drag {:dx 0 :dy 0})
+                     (dispatch {:event :square-pressed :cell cell}))
+                   nil)
+      :on-move (fn [_] (reset! *over cell) nil)
+      :on-out (fn [_] (compare-and-set! *over cell nil) nil)}
      [ui/stack
       [ui/rect {:paint {:fill (if playing? play-square gold)}} [ui/gap]]
       (when last-move? (inset 0.035 [ui/rect {:paint {:stroke blue :width 2.5}} [ui/gap]]))
@@ -131,21 +165,30 @@
 
 (def ^:private eighths (vec (repeat 8 {:stretch 1})))
 
-(defn- board-view [state dispatch *progress]
+(defn- board-view [state dispatch {:keys [*progress *drag] :as signals}]
   (let [flipped? (= :light (logic/bottom-side state))
         squares (logic/squares state)
         motion (logic/motion state)
+        carry (logic/carried state)
         side (fn [{:keys [width height]}] (min width height))]
     [ui/center
      [ui/size {:width side :height side}
       [ui/rect {:paint {:fill frame}}
        [ui/padding {:padding 5}
-        [ui/stack
-         [ui/grid {:cols eighths :rows eighths}
-          (for [sq (if flipped? (rseq squares) squares)]
-            [square-view sq motion dispatch *progress])]
-         (when motion
-           [moving-piece motion flipped? *progress])]]]]]))
+        ;; ui/draggable reports how far the mouse has moved since it went
+        ;; down inside the board; the carried piece is drawn that far from
+        ;; its square.
+        [ui/draggable {:on-drag (fn [e]
+                                  (let [delta (:delta-start e)]
+                                    (reset! *drag {:dx (:x delta) :dy (:y delta)})))}
+         [ui/stack
+          [ui/grid {:cols eighths :rows eighths}
+           (for [sq (if flipped? (rseq squares) squares)]
+             [square-view sq motion dispatch signals])]
+          (when motion
+            [moving-piece motion flipped? *progress])
+          (when carry
+            [carried-piece carry flipped? *drag])]]]]]]))
 
 ;; ----------------------------------------------------------------- controls
 
@@ -216,15 +259,24 @@
 ;; ------------------------------------------------------------------- screen
 
 (defn screen
-  "The whole window. `dispatch` takes an event map; `*progress` is a signal
-  holding {:id :t}, how far the hop with that id has slid, 0 to 1."
-  [state dispatch *progress]
+  "The whole window. `dispatch` takes an event map; `signals` is described
+  at the top of this namespace."
+  [state dispatch signals]
   [ui/key-listener {:on-key-down (fn [e] (when-let [event (key->event e)]
                                            (dispatch event)
                                            true))}
-   [ui/rect {:paint {:fill page}}
-    [ui/padding {:padding 24}
-     [ui/column {:gap 18}
-      [status-view state]
-      ^{:stretch 1} [board-view state dispatch *progress]
-      [controls-view state dispatch]]]]])
+   ;; The mouse button coming up, anywhere in the window, ends a click or a
+   ;; drag. Heard before the children hear it (:capture?), and passed on.
+   [ui/event-listener
+    {:event :mouse-button
+     :capture? true
+     :on-event (fn [e _ctx]
+                 (when (and (not (:pressed? e)) (= :primary (:button e)))
+                   (dispatch {:event :pointer-released :cell @(:*over signals)}))
+                 nil)}
+    [ui/rect {:paint {:fill page}}
+     [ui/padding {:padding 24}
+      [ui/column {:gap 18}
+       [status-view state]
+       ^{:stretch 1} [board-view state dispatch signals]
+       [controls-view state dispatch]]]]]])

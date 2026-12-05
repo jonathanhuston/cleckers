@@ -25,7 +25,8 @@
     (testing (str label ", cell " cell)
       (let [session (harness/session state 720 860)]
         (harness/click-cell! session cell)
-        (is (= [{:event :square-clicked :cell cell}] (vec @(:queue session))))))))
+        (is (= [{:event :square-pressed :cell cell} {:event :pointer-released :cell cell}]
+               (vec @(:queue session))))))))
 
 (deftest the-board-is-square-and-turns-round
   (doseq [[w h] [[720 860] [200 200] [1200 400] [420 1000]]]
@@ -46,7 +47,7 @@
 (deftest the-controls-dispatch
   (let [session (harness/session (fresh logic/default-prefs) 720 860)
         _ (harness/draw! session)
-        controls (vec (drop 64 (harness/clickables session)))]
+        controls (vec (harness/clickables session))]
     (is (= 11 (count controls)) "New Game, Undo, five levels, two sides, On and Off")
     (doseq [node controls]
       (harness/click-node! session node))
@@ -61,7 +62,9 @@
             {:event :set-side :side :light}
             ;; On is already on, so only Off says anything.
             {:event :toggle-show-moves}]
-           (vec @(:queue session))))
+           (vec (remove #(= :pointer-released (:event %)) @(:queue session)))))
+    (testing "a click on a control is not a release over a square"
+      (is (= #{nil} (set (map :cell (filter #(= :pointer-released (:event %)) @(:queue session)))))))
     (is (= [] @harness/errors))))
 
 (deftest keys
@@ -80,6 +83,55 @@
       (harness/event! session {:event :key :key :u :pressed? false :modifiers #{}})
       (is (= [{:event :undo}] (vec @(:queue session)))))))
 
+(deftest dragging-a-piece
+  (testing "press on a piece, move, let go on a square: which squares, in both orientations"
+    (doseq [[label state from to] [["Dark at the bottom" (fresh logic/default-prefs) 40 33]
+                                   ["Light at the bottom" (assoc (fresh as-light) :thinking? false) 17 26]]]
+      (testing label
+        (let [session (harness/session state 720 860)]
+          (harness/drag-cell! session from to)
+          (is (= [{:event :square-pressed :cell from} {:event :pointer-released :cell to}]
+                 (vec @(:queue session))))))))
+  (testing "the move is made at once, with no slide"
+    (let [session (harness/session (fresh logic/default-prefs) 720 860)]
+      (harness/drag-cell! session 40 33)
+      (let [[pressed released] (vec @(:queue session))
+            [carrying _] (logic/step @(:*state session) pressed)
+            [dropped effects] (logic/step carrying released)]
+        (is (= {:piece :d :cell 40} (logic/carried carrying)))
+        (is (nil? (:anim dropped)))
+        (is (= :d (get-in dropped [:pos :board 33])))
+        (is (= 1 (count (filter #(= :search (first %)) effects)))))))
+  (testing "the drag signal says how far the mouse has moved, in points"
+    (let [session (harness/session (fresh logic/default-prefs) 720 860)
+          _ (harness/draw! session)
+          [x0 y0] (harness/cell-point session 40)
+          [x1 y1] (harness/cell-point session 33)]
+      (harness/press! session x0 y0)
+      (is (= {:dx 0 :dy 0} @(:*drag (:signals session))))
+      (harness/move! session x1 y1)
+      (let [{:keys [dx dy]} @(:*drag (:signals session))]
+        (is (< (abs (- dx (/ (- x1 x0) harness/scale))) 1.0))
+        (is (< (abs (- dy (/ (- y1 y0) harness/scale))) 1.0)))
+      (harness/release! session x1 y1)))
+  (testing "let go off the board: no square"
+    (let [session (harness/session (fresh logic/default-prefs) 720 860)]
+      (harness/drag-cell! session 40 [6 6])
+      (is (= [{:event :square-pressed :cell 40} {:event :pointer-released :cell nil}]
+             (vec @(:queue session))))
+      (is (= 40 (:selected (harness/run-until-idle! session))) "the piece goes back, still in hand")))
+  (testing "let go over a control: no square, and no click on the control"
+    (let [session (harness/session (fresh logic/default-prefs) 720 860)
+          _ (harness/draw! session)
+          b (:bounds (first (harness/clickables session)))]
+      (harness/drag-cell! session 40 [(+ (:x b) 10.0) (+ (:y b) 10.0)])
+      (is (= [{:event :square-pressed :cell 40} {:event :pointer-released :cell nil}]
+             (vec @(:queue session))))))
+  (testing "a carried piece draws"
+    (let [state (first (logic/step (fresh logic/default-prefs) {:event :square-pressed :cell 40}))]
+      (harness/draw! (harness/session state 720 860 {:drag [30 -60]}))))
+  (is (= [] @harness/errors)))
+
 (deftest a-game-played-by-clicking
   (testing "as Dark against level 1"
     (let [{:keys [result turns]} (play/clicked-game {:level 1 :seed 3})]
@@ -87,6 +139,16 @@
       (is (pos? turns))))
   (testing "as Light against level 2: the computer moves first"
     (let [{:keys [result]} (play/clicked-game {:level 2 :side :light :seed 4})]
+      (is (some? result))))
+  (is (= [] @harness/errors)))
+
+(deftest a-game-played-by-dragging
+  (testing "as Dark against level 1"
+    (let [{:keys [result turns]} (play/clicked-game {:level 1 :seed 6 :drag? true})]
+      (is (some? result))
+      (is (pos? turns))))
+  (testing "as Light against level 2"
+    (let [{:keys [result]} (play/clicked-game {:level 2 :side :light :seed 7 :drag? true})]
       (is (some? result))))
   (is (= [] @harness/errors)))
 

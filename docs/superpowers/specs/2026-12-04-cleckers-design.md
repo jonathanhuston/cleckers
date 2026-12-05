@@ -336,3 +336,7 @@ restart, and starts a socket REPL, following Humble UI's own `dev/user.clj` (`cl
   Show Moves.
 - With Show Moves on, the marks stay only until the human picks up one of their own pieces,
   not until the human's move is finished.
+- Drag and drop as well as click and click. A piece that can move is picked up by pressing on
+  it and follows the pointer; let go on a landing square, it is moved there at once with no
+  slide; let go anywhere else, it returns to its square, still in hand. A multiple jump is
+  dragged or clicked hop by hop, mixed freely. Clicking works as before.

@@ -80,6 +80,9 @@
      "jump-sliding-2" [mid-jump 720 860 {:progress 0.6}]
      "jump-sliding-3" [mid-jump 720 860 {:progress 0.95}]
      "jump-between-hops" [(finish-hop mid-jump) 720 860]
+     "carrying" [(-> (fresh) (at midgame :dark)
+                     (logic/step {:event :square-pressed :cell 44}) first)
+                 720 860 {:drag [38 -52]}]
      "show-moves-off" [(-> (fresh (assoc logic/default-prefs :show-moves? false))
                            (at forced :dark) (click 44))
                        720 860]

@@ -13,9 +13,9 @@ clojure -Srepro -M:run                               # the window
 clojure -Srepro -M:test                              # clojure.test, including the view drawn and clicked with no window
 clojure -Srepro -M:dev -m cleckers.dev --port 5555   # the window, a socket REPL, (cleckers.dev/reload)
 clojure -Srepro -M:dev -m cleckers.shots             # screenshots of scripted states into docs/screenshots/
-clojure -Srepro -M:dev -m cleckers.play              # whole games: two clicked, twenty computer against itself
+clojure -Srepro -M:dev -m cleckers.play              # whole games: clicked, dragged, twenty computer against itself
 clojure -Srepro -M:dev -m cleckers.bench             # search speed
-clojure -Srepro -M:dev -m cleckers.frames            # frame intervals while a piece slides, in the real window
+clojure -Srepro -M:dev -m cleckers.frames            # frame intervals while a piece slides and is dragged, in the real window
 clojure -Srepro -T:build package                     # target/dist/Cleckers.app, signed for this Mac only
 clojure -Srepro -T:build icon                        # package/icon-1024.png and package/Cleckers.icns
 clojure -Srepro -T:build release :identity '"Developer ID Application: ..."' :notary-profile '"..."'
@@ -52,8 +52,16 @@ Always `-Srepro`: the user-level `deps.edn` adds ClojureScript and rebel-readlin
   its last hop has finished sliding.
 - Only the rules know what the board looks like between the hops of a jump: `logic` asks
   `rules/board-after` and never works it out from a move.
-- `view` draws what `logic/squares`, `logic/status` and `logic/motion` give it. `main` is the
-  only impure namespace in `src/`.
+- `view` draws what `logic/squares`, `logic/status`, `logic/motion` and `logic/carried` give it.
+  `main` is the only impure namespace in `src/`.
+- The mouse reaches `logic` as two events, `:square-pressed` and `:pointer-released` (with the
+  cell the pointer is over, or nil). Down and up on one square is a click and goes through
+  `:square-clicked`; down on a movable piece carries it, and up on a landing square makes the hop
+  with no slide. Nothing works a cell out from coordinates: each square is a `ui/mouse-listener`
+  and keeps the `*over` atom up to date.
+- `view/screen` takes the state, `dispatch`, and a map of what the window keeps that is not game
+  state: `:*progress` (the slide), `:*drag` (how far the mouse has moved, set by `ui/draggable`)
+  and `:*over`.
 - Humble UI components only. If a `ui/canvas` ever becomes necessary, record why in the risk
   check.
 - `with-redefs` of `ui/force-render` and `util/log-error` lives in `cleckers.harness/headless`,

@@ -26,7 +26,7 @@ an application that has to feel native.
   that reads a signal is drawn again when it changes, and only that component. A pure
   `logic/step` and a pure view fitted it with no adapter. `main` is under 200 lines.
 - **Composition did the whole board.** `ui/grid`, `ui/stack`, `ui/rect` with a radius,
-  `ui/clickable`, `ui/padding`, `ui/translate` and `ui/svg` were enough for squares, pieces with
+  `ui/mouse-listener`, `ui/draggable`, `ui/padding`, `ui/translate` and `ui/svg` were enough for squares, pieces with
   grooves and rims, crowns, markers and a sliding piece. No canvas, which the design had kept in
   reserve.
 - **Drawing and clicking with no window.** `ui/window` does nothing magic: it builds a node and

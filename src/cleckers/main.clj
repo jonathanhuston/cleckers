@@ -54,6 +54,11 @@
 ;; moving piece reads it, so a tick redraws that piece and nothing else.
 (defonce *progress (ui/signal {:id nil :t 0}))
 
+;; The mouse, for drag and drop: how far it has moved since it went down on
+;; the board, and the cell the pointer is over. The view keeps both.
+(defonce *drag (ui/signal {:dx 0 :dy 0}))
+(defonce *over (atom nil))
+
 (defonce ^:private search-cancel (atom (atom false)))
 (defonce ^:private ticker (atom nil))
 
@@ -168,12 +173,15 @@
 ;; ------------------------------------------------------------------- window
 
 (ui/defcomp app []
-  [view/screen @*state dispatch! *progress])
+  [view/screen @*state dispatch! {:*progress *progress :*drag *drag :*over *over}])
 
 ;; The window watches this atom, not the var: a reload (clj-reload keeps
 ;; defonce'd values) resets it and the open window redraws.
 (defonce *app (atom nil))
 (reset! *app app)
+
+;; The open window, for dev scripts that post events to it.
+(defonce *window (atom nil))
 
 (defn start!
   "Loads the settings, starts a game and opens the window. `opts` are
@@ -182,8 +190,9 @@
   (let [[state effects] (logic/init (load-prefs (prefs-file)))]
     (reset! *state state)
     (ui/start-app!
-     (ui/window (merge {:title "Cleckers" :width 720 :height 860 :bg-color 0xFF000000} opts)
-                *app)
+     (reset! *window
+             (ui/window (merge {:title "Cleckers" :width 720 :height 860 :bg-color 0xFF000000} opts)
+                        *app))
      ;; On the window's thread, once there is a window: the search for the
      ;; computer's first move, when it plays Dark.
      (run! run-effect! effects))))

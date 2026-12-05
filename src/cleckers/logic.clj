@@ -15,11 +15,15 @@
     :last-move    the computer's last move, until the human moves again
     :picked-up?   the human has picked up a piece since that move: its marks
                   are no longer shown
+    :pressed      the cell the mouse button went down on, until it comes up
+    :dragging?    the piece in hand is being carried by the mouse
+    :was-in-hand? the piece now carried was already in hand when pressed
     :thinking?    a search is out
     :game-id :search-id :anim-id   counters for dropping stale replies
 
   Events are maps with :event:
     {:event :square-clicked :cell n}   :new-game   :undo
+    {:event :square-pressed :cell n}   {:event :pointer-released :cell n|nil}
     {:event :set-level :level n}   {:event :set-side :side s}   :toggle-show-moves
     {:event :search-done :move m :search-id n :game-id n}
     {:event :anim-done :anim-id n}
@@ -134,9 +138,19 @@
        :captured (get captures hop)
        :ms ms})))
 
+(defn carried
+  "The piece the mouse is carrying, for the view: {:piece :cell}, the cell
+  being the one it was picked up from; nil when none is."
+  [s]
+  (when (:dragging? s)
+    (let [cell (or (peek (:hops s)) (:selected s))]
+      {:piece ((display-board s) cell) :cell cell})))
+
 (defn squares
   "The 64 squares in cell order, as plain data for the view:
-  {:cell :playing? :piece :selected? :target? :must-capture? :last-move? :moving?}"
+  {:cell :playing? :piece :selected? :target? :must-capture? :last-move? :moving?}
+  :moving? means the piece is drawn elsewhere, sliding or carried, and its
+  square should be shown empty."
   [s]
   (let [{:keys [selected hops anim show-moves? last-move picked-up?]} s
         board (display-board s)
@@ -152,7 +166,7 @@
         marked (if (and last-move show-moves? (not picked-up?))
                  #{(:from last-move) (peek (:path last-move))}
                  #{})
-        moving (:from (motion s))]
+        moving (or (:from (motion s)) (:cell (carried s)))]
     (mapv (fn [cell]
             {:cell cell
              :playing? (r/playing? cell)
@@ -233,12 +247,27 @@
                       :last-move (when-not human? move)
                       :picked-up? false))))
 
+(defn- after-human-hop
+  "The human's hop has landed (`:hops` already holds it): the move is played
+  when no legal move goes further, and otherwise waits for the next hop."
+  [s]
+  (let [made (count (:hops s))
+        going (candidates s)]
+    (if (every? #(= made (count (:path %))) going)
+      (commit s (first going))
+      [(assoc s :anim nil) []])))
+
+(def ^:private mouse-up
+  "The mouse's part of the state when no button is down."
+  {:pressed nil :dragging? false :was-in-hand? false})
+
 (defn- start-game [s]
   (let [was-thinking? (:thinking? s)
         s (-> s
               (assoc :pos (r/start (rules s))
                      :history [] :selected nil :hops [] :anim nil
                      :last-move nil :picked-up? false :thinking? false)
+              (merge mouse-up)
               (update :game-id inc)
               (update :search-id inc)
               (update :anim-id inc))
@@ -292,10 +321,51 @@
           ;; The computer's move runs on by itself.
           (and auto? (not last?)) (start-hop s move done true)
           auto? (commit s move)
-          ;; The human's move is over when no legal move goes further.
-          (every? #(= done (count (:path %))) (candidates s))
-          (commit s (first (candidates s)))
-          :else [(assoc s :anim nil) []])))))
+          :else (after-human-hop s))))))
+
+;; Drag and drop. The mouse going down and coming up arrive as two events.
+;; Down and up on the same square is a click and does what a click always
+;; did; down on a piece that can move picks it up and carries it, and up on
+;; one of its landing squares drops it there with no slide.
+
+(defmethod step :square-pressed [s {:keys [cell]}]
+  (if-not (idle? s)
+    [s []]
+    (let [{:keys [selected hops]} s
+          in-hand (when selected (or (peek hops) selected))
+          grab? (if (seq hops)
+                  (= cell in-hand)
+                  (some #(= cell (:from %)) (legal s)))]
+      (if grab?
+        [(assoc s
+                :selected (if (seq hops) selected cell)
+                :picked-up? true
+                :pressed cell :dragging? true :was-in-hand? (= cell in-hand))
+         []]
+        [(assoc s :pressed cell :dragging? false :was-in-hand? false) []]))))
+
+(defmethod step :pointer-released [s {:keys [cell]}]
+  (let [{:keys [pressed dragging? was-in-hand? hops]} s
+        s (merge s mouse-up)
+        n (count hops)]
+    (cond
+      (or (nil? pressed) (not (idle? s))) [s []]
+
+      ;; Nothing was being carried: a click, if it came up where it went down.
+      (not dragging?)
+      (if (= cell pressed) (step s {:event :square-clicked :cell cell}) [s []])
+
+      ;; Put back where it was picked up: a click on the piece. One that was
+      ;; already in hand is put down, unless it is in the middle of a jump.
+      (= cell pressed)
+      [(if (and was-in-hand? (zero? n)) (assoc s :selected nil) s) []]
+
+      ;; Dropped on one of its landing squares: the hop is made at once.
+      (and cell (some #(= cell (get (:path %) n)) (candidates s)))
+      (after-human-hop (update s :hops conj cell))
+
+      ;; Dropped anywhere else: it goes back, still in hand.
+      :else [s []])))
 
 (defmethod step :search-done [s {:keys [move search-id game-id]}]
   (if (and (:thinking? s)
@@ -312,7 +382,7 @@
   (cond
     ;; A move being entered, sliding or between hops: take it back.
     (seq (:hops s))
-    [(-> s (assoc :selected nil :hops [] :anim nil) (update :anim-id inc)) []]
+    [(-> s (assoc :selected nil :hops [] :anim nil) (merge mouse-up) (update :anim-id inc)) []]
 
     (empty? (:history s)) [s []]
 
@@ -321,6 +391,7 @@
       [(-> s
            (assoc :pos pos :last-move last-move :picked-up? false
                   :selected nil :hops [] :anim nil :thinking? false)
+           (merge mouse-up)
            (update :history pop)
            (update :search-id inc)
            (update :anim-id inc))

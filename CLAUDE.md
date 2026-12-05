@@ -1,16 +1,99 @@
 # Cleckers
 
-American checkers for the Mac, human against computer, built to try Clojure with Humble UI.
-The design is `docs/superpowers/specs/2026-12-04-cleckers-design.md`, the plan
-`docs/superpowers/plans/2026-12-04-cleckers.md`, what was learned on the way `docs/risk-check.md`,
-the original handoff `docs/handoff-2026-12-04.md`.
+American checkers for the Mac, human against computer, built to try Clojure with Humble UI. The
+whole interface is Humble UI components; nothing is drawn on a canvas. The design is
+`docs/superpowers/specs/2026-12-04-cleckers-design.md`; what was learned on the way is
+`docs/risk-check.md`; how Humble UI compares with the earlier stacks is `docs/humble-ui-notes.md`;
+the original handoff is `docs/handoff-2026-12-04.md`.
 
 ## Commands
 
 ```sh
-clojure -Srepro -M:run                       # the window
+clojure -Srepro -M:run                               # the window
+clojure -Srepro -M:test                              # clojure.test, including the view drawn and clicked with no window
 clojure -Srepro -M:dev -m cleckers.dev --port 5555   # the window, a socket REPL, (cleckers.dev/reload)
-clojure -Srepro -M:test                      # clojure.test
+clojure -Srepro -M:dev -m cleckers.shots             # screenshots of scripted states into docs/screenshots/
+clojure -Srepro -M:dev -m cleckers.play              # whole games: two clicked, twenty computer against itself
+clojure -Srepro -M:dev -m cleckers.bench             # search speed
+clojure -Srepro -M:dev -m cleckers.frames            # frame intervals while a piece slides, in the real window
+clojure -Srepro -T:build package                     # target/dist/Cleckers.app, signed for this Mac only
+clojure -Srepro -T:build icon                        # package/icon-1024.png and package/Cleckers.icns
+clojure -Srepro -T:build release :identity '"Developer ID Application: ..."' :notary-profile '"..."'
 ```
 
 Always `-Srepro`: the user-level `deps.edn` adds ClojureScript and rebel-readline otherwise.
+
+## Layout
+
+- `src/cleckers/rules.clj`: the `Rules` protocol, `american`, `by-id`. Pure.
+- `src/cleckers/search.clj`: negamax with alpha-beta and iterative deepening; sees only `Rules`. Pure.
+- `src/cleckers/logic.clj`: `(step state event)` → `[state effects]`, plus `squares`, `status`,
+  `motion`, levels and prefs. Pure.
+- `src/cleckers/view.clj`: state → Humble UI elements. No rules knowledge.
+- `src/cleckers/main.clj`: the state signal, `dispatch!`, effects, the slide's clock, the prefs
+  file, the window, `-main`.
+- `test/cleckers/`: `boards.clj` builds positions from rows of `d D l L .`; one `*_test.clj` per
+  namespace.
+- `dev/cleckers/`: `harness.clj` (the component tree with no window: draw, click, run effects
+  synchronously), `shots.clj`, `play.clj`, `bench.clj`, `frames.clj`, `icon.clj`, `dev.clj`.
+- `package/`: the icon, `entitlements.plist`, and `resources/Info.plist` (jpackage's template
+  without the microphone entry).
+- `docs/`: the design and plan (`superpowers/`), the risk check, the Humble UI notes, mockups,
+  screenshots, the old handoff.
+
+## Conventions
+
+- `rules`, `search` and `logic` are pure and tested. Run `clojure -Srepro -M:test` before every
+  commit.
+- A move is `{:from cell :path [cells] :captures [cells]}`. Cell = row * 8 + column, row 0 at the
+  top; Dark starts at the bottom and moves up. Pieces are `:d :D :l :L`.
+- `logic/step` returns `[state effects]`. Time is an effect (`[:after ms event]`); stale replies
+  are dropped by `:search-id`, `:game-id` and `:anim-id`. A move is played into `:pos` only when
+  its last hop has finished sliding.
+- Only the rules know what the board looks like between the hops of a jump: `logic` asks
+  `rules/board-after` and never works it out from a move.
+- `view` draws what `logic/squares`, `logic/status` and `logic/motion` give it. `main` is the
+  only impure namespace in `src/`.
+- Humble UI components only. If a `ui/canvas` ever becomes necessary, record why in the risk
+  check.
+- `with-redefs` of `ui/force-render` and `util/log-error` lives in `cleckers.harness/headless`,
+  under `dev/`. Never in `src/`.
+- A rules variant on the 8 x 8 board touches three places: a second `Rules` implementation
+  registered in `rules/by-id`, an evaluation for it in `search/evaluator`, and
+  `logic/default-rules-id`. The view and `main` do not change.
+- Git on `main`. There is no remote yet. Creating the GitHub repository, pushing and publishing
+  a release are Jonathan's call each time: prepare, then ask. Commit messages end with a
+  `Co-Authored-By:` trailer.
+- The repository will be public: no credentials, team identifier, certificate hash or
+  home-directory paths in any committed file. The signing identity and notary profile are given
+  on the command line.
+
+## Gotchas met so far
+
+- **Humble UI has no manual and its web examples are out of date.** The reference is the source
+  at the pinned commit, under `~/.gitlibs/libs/io.github.humbleui/humbleui/<sha>/`: `dev/examples/`
+  and `src/io/github/humbleui/ui/*.clj` (one file per component, loaded on first use).
+- **Dimension functions get the "container size", not the parent's size.** It starts as the
+  window and changes only at `ui/padding`, a `ui/column`'s stretch child and `ui/size`;
+  `ui/grid` lays out from it. `view/piece-view` takes the number of squares across the current
+  container for that reason. See the risk check, "Sizes are functions of the container size".
+- **Humble UI swallows a component's exception** and draws a red box instead. In tests, look at
+  `harness/errors`.
+- **With no window, `ui/force-render` throws** and takes the click with it. Everything headless
+  goes through `harness/headless`.
+- **A test run auto-loads any `user.clj` on the classpath**, so the dev loop is `cleckers.dev`,
+  not `user`.
+- **The window watches the `*app` atom, not a var**, because `clj-reload` makes new vars.
+- **`ui/svg` re-reads its picture unless `:src` is the same object**: the crowns are byte arrays
+  made once.
+- **`ui/switch`, `ui/checkbox` and `ui/button` cannot be recoloured**: the controls are
+  `ui/clickable` around `ui/rect` and `ui/label`.
+- **JWM has no menu bar and no minimum window size.** Controls are in the window and on keys;
+  a very small window clips them.
+- **`jdeps` on the uberjar fails** on Skija's `module-info.class`; unpack the jar, delete those
+  files and run it on the folder. It then names `java.desktop`, which only Clojure's unused
+  Swing helpers want; the bundle leaves it out (`build/modules`).
+- **Notarising looks inside the jar.** The two native libraries the app loads (`libskija.dylib`,
+  `libjwm_arm64.dylib`) are signed inside it; the other platforms' libraries are left out of it.
+- **The native window cannot be seen from a program.** Check what a program can (the harness
+  draws the same components to a PNG), then ask Jonathan to look, saying exactly what to look for.

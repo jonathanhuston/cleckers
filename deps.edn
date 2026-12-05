@@ -1,4 +1,4 @@
-{:paths ["src" "resources"]
+{:paths ["src"]
  :deps {io.github.humbleui/humbleui {:git/sha "ebb540a915420fc9d5c65fc6715424c6c2bbc6ab"}}
  :aliases
  {:run   {:jvm-opts ["--enable-native-access=ALL-UNNAMED"]

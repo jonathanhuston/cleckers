@@ -15,6 +15,9 @@ What was tried, what happened, and what it means, kept from the first day. The h
 | Dev loop | Yes. A reload repaints the open window (paint count 2 to 3). | 4 Dec 2026 |
 | A board built from components | Yes: `ui/grid`, `ui/rect`, `ui/clickable`, `ui/stack`, `ui/padding`, `ui/svg`, no canvas anywhere. | 4 Dec 2026 |
 | Animation | Yes, with components: a signal ticked every 8 ms while a piece slides. 60 frames a second in the real window. | 4 Dec 2026 |
+| Packaging | Yes: `jpackage` with a `jlink` runtime of three modules, 70 MB. | 4 Dec 2026 |
+| Signing and notarising | Accepted first time, with the two native libraries signed inside the jar. | 4 Dec 2026 |
+| Fedora | Not tried. Needs Jonathan's ThinkPad. | |
 | Menus | None. JWM 0.4.25 has no menu class in its jar. Controls are in the window and on keys. | 4 Dec 2026 |
 
 ## Notes
@@ -193,3 +196,84 @@ board stays square. Not fixed.
 then plays in it, and `@cleckers.main/*state` can be read back. Checked this way: a move slides,
 the search answers on its own thread, the reply slides, undo takes both back, and changing the
 level writes the prefs file.
+
+## Soak (Task 7)
+
+`clojure -Srepro -M:dev -m cleckers.play`, 4 December 2026. Every game ran to a result and
+Humble UI logged no error.
+
+- Two games with the human's moves clicked in the real component tree (a random legal move each
+  turn): as Dark against level 1, lost in 23 turns; as Light against level 3, lost in 22.
+- Twenty games of the computer against itself, four at each level, each search capped at
+  100 ms: fourteen wins (63 to 203 plies), four draws by repetition (118 to 338 plies) and two
+  by the forty-move rule (168 and 301 plies). Both kinds of draw happen in real play, so both
+  rules are exercised.
+
+A level's two sides are the same player with a shuffled first choice among equal moves, so the
+results say the game ends properly, not which side is better.
+
+## Packaging (Task 8)
+
+| Step | Result |
+|---|---|
+| Uberjar | 18 MB. AOT-compiled from `cleckers.main`; Humble UI's lazily loaded component files stay as source and load in about a second. |
+| Other platforms' natives | Left out: the three other Skija jars are dropped from the basis, and JWM's `.dll`, `.so` and x64 `.dylib` are excluded from the jar by pattern. That leaves `libskija.dylib` (26 MB) and `libjwm_arm64.dylib`. |
+| Runtime | `jlink` with `java.base,java.sql,jdk.unsupported`: 52 MB. With `java.desktop`, as `jdeps` asks, it is 72 MB. |
+| `Cleckers.app` | **70 MB** (Cléchecs 91 MB, Desdemona 10 MB). The zip is 32 MB. |
+| Signing | The two libraries are signed inside the jar, then `jpackage --mac-sign` with the hardened runtime and `package/entitlements.plist`. `codesign --verify --deep --strict` passes. |
+| Notarising | `xcrun notarytool submit ... --wait` with the stored profile: **Accepted** on the first submission, in a few minutes. Stapled. |
+| Gatekeeper | `spctl --assess --type execute -vv`: accepted, `source=Notarized Developer ID`. |
+| Launch | The signed app starts, loads its components within a second and has a 720 by 860 window on screen (seen through `CGWindowListCopyWindowInfo`, owner `Cleckers`). |
+
+### `java.desktop` is not needed
+
+`jdeps` on the unpacked jar reports `java.base,java.desktop,java.sql,jdk.unsupported`. Listing
+the classes that refer to `java.awt`, `java.beans` or `javax.swing` shows only Clojure's own
+`clojure.inspector`, `clojure.java.browse-ui` and `bean`. Humble UI, JWM and Skija do not use
+AWT at all. The whole test suite, which draws every screen and plays whole games, passes on a
+JVM started with `--limit-modules=java.base,java.sql,jdk.unsupported`, and the bundle built
+that way launches. Cléchecs could not do this: JavaFX needs `java.desktop`.
+
+`jdeps` fails on the jar itself (`Module io.github.humbleui.types not found`), because Skija's
+`module-info.class` makes it read the jar as a module. Unpack the jar, delete the
+`module-info.class` files, and run it on the folder.
+
+### Entitlements
+
+The same three as Cléchecs: JIT, unsigned executable memory, and library validation off. Skija
+and JWM unpack their library from the jar into a temporary folder and load it from there. The
+libraries are signed with the same identity, so validation might pass without the third; that
+was not tried.
+
+### The icon
+
+Drawn by the app's own components (`dev/cleckers/icon.clj`): a Dark king over four squares of
+the board, clipped to a rounded square, rendered at 1024 pixels and turned into an `.icns` with
+`sips` and `iconutil` by `clojure -Srepro -T:build icon`.
+
+## For Jonathan to check by eye
+
+A program has checked everything it can: the tests draw and click the real components, the
+screenshots in `docs/screenshots/` are those components drawn off screen, the real window was
+driven through a socket and its frames timed, and the signed app was seen to open a window.
+Nobody has yet looked at the real window. In `target/dist/Cleckers.app`:
+
+1. **It opens from Finder** by double-click with no security warning, with the Dark king icon
+   in the Dock and "Cleckers" in the menu bar.
+2. **The look** matches `docs/screenshots/opening.png`: black page, black and gold board, text
+   in gold, sharp on a Retina display.
+3. **A move slides** smoothly from square to square, and the computer's reply comes a moment
+   later, not instantly, outlined in blue afterwards.
+4. **A multiple jump**: each hop waits for your click, the jumped piece vanishes as the jumper
+   passes over it, and "Keep jumping" shows between hops.
+5. **A crown** appears when a man reaches the far row.
+6. **Hover**: the buttons brighten under the pointer.
+7. **Keys**: N, U and M, and ⌘N and ⌘Z. ⌘Q quits (it should, through the system's own menu).
+8. **Undo while the computer thinks** on level 5 gives your move back at once.
+9. **You play Light**: the board turns round and the computer moves first.
+10. **Settings survive a relaunch**: level, side and Show moves.
+11. **Resizing**: the board stays square and centred. Below about 520 points wide the controls
+    are clipped; that is known.
+12. **Level 5** feels strong and never takes much more than two seconds.
+
+Also not checked: the app on another Mac, on an Intel Mac (it is arm64 only), and on Fedora.

@@ -75,6 +75,22 @@
             (io/copy (.getBytes (.encodeToData image EncodedImageFormat/PNG)) (io/file path)))))))
    nil))
 
+(defn render-element!
+  "Draws any element to a PNG of `w` by `h` points at `scale`, on a clear
+  background. For the app icon."
+  [path element w h scale]
+  (headless
+   (let [pw (int (* w scale)) ph (int (* h scale))
+         bounds (util/irect-xywh 0 0 pw ph)
+         node (#'ui/app-node nil (fn [] element))]
+     (with-open [surface (Surface/makeRaster (ImageInfo/makeS32 pw ph ColorAlphaType/PREMUL))]
+       (protocols/-draw node {:window nil :scale scale :mouse-pos (util/ipoint 0 0)}
+                        bounds (util/ipoint pw ph) bounds (.getCanvas surface))
+       (io/make-parents path)
+       (with-open [image (.makeImageSnapshot surface)]
+         (io/copy (.getBytes (.encodeToData image EncodedImageFormat/PNG)) (io/file path))))))
+  nil)
+
 (defn render-png!
   "Draws `state` in a `w` by `h` point window to `path`."
   ([path state w h] (render-png! path state w h {}))

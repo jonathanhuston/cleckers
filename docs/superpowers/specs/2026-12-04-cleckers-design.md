@@ -327,3 +327,12 @@ restart, and starts a socket REPL, following Humble UI's own `dev/user.clj` (`cl
 - The board built from Humble UI components, with a canvas only as a fallback for the piece layer.
 - The build runs through to a signed, notarised app. Creating a GitHub repository, pushing and
   releasing remain his call each time.
+
+## Changed by Jonathan after playing, 5 December 2026
+
+- The marks on the computer's last move depend on Show Moves after all: with it off the
+  computer just moves and nothing is outlined. (The piece in the human's hand is still outlined
+  until the move is complete.) This replaces the call above that the marks do not depend on
+  Show Moves.
+- With Show Moves on, the marks stay only until the human picks up one of their own pieces,
+  not until the human's move is finished.

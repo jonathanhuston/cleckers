@@ -13,6 +13,8 @@
     :hops         the cells it has landed on so far in this move
     :anim         nil, or the hop now sliding: {:id :move :hop :ms :auto?}
     :last-move    the computer's last move, until the human moves again
+    :picked-up?   the human has picked up a piece since that move: its marks
+                  are no longer shown
     :thinking?    a search is out
     :game-id :search-id :anim-id   counters for dropping stale replies
 
@@ -136,7 +138,7 @@
   "The 64 squares in cell order, as plain data for the view:
   {:cell :playing? :piece :selected? :target? :must-capture? :last-move? :moving?}"
   [s]
-  (let [{:keys [selected hops anim show-moves? last-move]} s
+  (let [{:keys [selected hops anim show-moves? last-move picked-up?]} s
         board (display-board s)
         idle (idle? s)
         held (when (and idle selected) (or (peek hops) selected))
@@ -147,7 +149,9 @@
         must (if (seq (:captures (first moves)))
                (into #{} (map :from) moves)
                #{})
-        marked (if last-move #{(:from last-move) (peek (:path last-move))} #{})
+        marked (if (and last-move show-moves? (not picked-up?))
+                 #{(:from last-move) (peek (:path last-move))}
+                 #{})
         moving (:from (motion s))]
     (mapv (fn [cell]
             {:cell cell
@@ -226,14 +230,15 @@
     (next-turn (assoc s
                       :pos (r/play (rules s) (:pos s) move)
                       :selected nil :hops [] :anim nil
-                      :last-move (when-not human? move)))))
+                      :last-move (when-not human? move)
+                      :picked-up? false))))
 
 (defn- start-game [s]
   (let [was-thinking? (:thinking? s)
         s (-> s
               (assoc :pos (r/start (rules s))
                      :history [] :selected nil :hops [] :anim nil
-                     :last-move nil :thinking? false)
+                     :last-move nil :picked-up? false :thinking? false)
               (update :game-id inc)
               (update :search-id inc)
               (update :anim-id inc))
@@ -273,7 +278,7 @@
         (= cell selected) [(assoc s :selected nil) []]
 
         ;; Another piece that can move: pick it up instead.
-        (some #(= cell (:from %)) (legal s)) [(assoc s :selected cell) []]
+        (some #(= cell (:from %)) (legal s)) [(assoc s :selected cell :picked-up? true) []]
 
         :else [(assoc s :selected nil) []]))))
 
@@ -314,7 +319,7 @@
     :else
     (let [{:keys [pos last-move]} (peek (:history s))]
       [(-> s
-           (assoc :pos pos :last-move last-move
+           (assoc :pos pos :last-move last-move :picked-up? false
                   :selected nil :hops [] :anim nil :thinking? false)
            (update :history pop)
            (update :search-id inc)

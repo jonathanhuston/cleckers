@@ -27,8 +27,8 @@ Dark moves first, and you play Dark unless you choose otherwise. Your side is at
 
 Click one of your pieces to pick it up, then the square to move to. Clicking it again, or anywhere it cannot go, puts it down. A multiple jump is made one hop at a time: after each hop the piece waits for you to click its next landing square.
 
-- With **Show moves** on, as it is to begin with, a blue dot marks each square the piece in hand can go to, and when you have to capture, a blue ring marks each piece that can. With it off, the moves are the same without the marks.
-- The computer's last move is outlined in blue until you make yours.
+- With **Show moves** on, as it is to begin with, a blue dot marks each square the piece in hand can go to, and when you have to capture, a blue ring marks each piece that can. With it off, the moves are the same without the marks; the piece in hand is still outlined.
+- With Show moves on, the computer's last move is outlined in blue until you pick up a piece. With it off, the computer just moves.
 - **Level** runs from 1 to 5. Level 1 looks one move ahead, levels 2, 3 and 4 look three, five and eight, and level 5 looks as far as it can in two seconds.
 - **Undo** takes back your last move and the computer's reply, as many times as you like, and interrupts the computer if it is still thinking. In the middle of a multiple jump it goes back to the start of that move.
 - **You play** switches sides and starts a new game.

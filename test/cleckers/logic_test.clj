@@ -163,6 +163,21 @@
       (is (= #{(:from move) (peek (:path move))} (flagged done :last-move?)))
       (is (= 1 (count (:history done))))
       (is (= "Your move" (:text (logic/status done))))
+      (testing "the marks go as soon as the human picks up a piece, and stay gone"
+        (let [picked (click done 42)
+              put-down (click picked 42)]
+          (is (= 42 (:selected picked)))
+          (is (= #{} (flagged picked :last-move?)))
+          (is (nil? (:selected put-down)))
+          (is (= #{} (flagged put-down :last-move?)))))
+      (testing "a click that picks nothing up leaves the marks"
+        (is (= #{(:from move) (peek (:path move))}
+               (flagged (click done 20) :last-move?))))
+      (testing "with Show Moves off the computer's move is not marked at all"
+        (let [[off _] (logic/step done {:event :toggle-show-moves})
+              [on _] (logic/step off {:event :toggle-show-moves})]
+          (is (= #{} (flagged off :last-move?)))
+          (is (= #{(:from move) (peek (:path move))} (flagged on :last-move?)))))
       (testing "the marks go when the human moves again"
         (let [[moved _] (settle (-> done (click 42) (click 35)))]
           (is (nil? (:last-move moved))))))))
@@ -290,7 +305,10 @@
           [twice _] (logic/step once {:event :undo})]
       (is (= 2 (count (:history s))))
       (is (= 1 (count (:history once))))
-      (is (some? (:last-move once)) "the computer's earlier move is marked again")
+      (is (some? (:last-move once)))
+      (is (= 2 (count (flagged once :last-move?))) "the computer's earlier move is marked again")
+      (let [movable (:from (first (r/legal-moves rules (:pos s))))]
+        (is (= #{} (flagged (click s movable) :last-move?))))
       (is (= (r/start rules) (:pos twice)))))
   (testing "while the computer thinks: its search is cancelled and the move comes back"
     (let [[s _] (settle (-> (fresh) (click 40) (click 33)))

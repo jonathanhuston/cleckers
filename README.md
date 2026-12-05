@@ -6,9 +6,13 @@ A game of checkers for the Mac, in Dark and Light pieces on a board of black and
 
 ## Getting it running
 
-You need a JDK (developed with OpenJDK 27) and the [Clojure CLI](https://clojure.org/guides/install_clojure) (1.12.7). It was developed on an Apple-silicon Mac with macOS 27, and the packaging is for that; Humble UI also runs on Windows and on Linux under X11, which has not been tried.
+**To play**, download the zip from the [latest release](https://github.com/jonathanhuston/cleckers/releases/latest), open it, and drag Cleckers to your Applications folder. It needs an Apple-silicon Mac and nothing else, since Java is inside the app, and it opens without a security warning, since the app is signed and notarised. It was built and tested on macOS 27.2; earlier versions are untested.
+
+**To run it from source**, you need a JDK (developed with OpenJDK 27) and the [Clojure CLI](https://clojure.org/guides/install_clojure) (1.12.7). It was developed on an Apple-silicon Mac, and the packaging is for that; Humble UI also runs on Windows and on Linux under X11, which has not been tried.
 
 ```sh
+git clone https://github.com/jonathanhuston/cleckers.git
+cd cleckers
 clojure -Srepro -M:run               # the game in its window
 clojure -Srepro -T:build package     # target/dist/Cleckers.app
 ```
@@ -83,7 +87,7 @@ clojure -Srepro -T:build release \
   :notary-profile '"<profile>"'
 ```
 
-This signs the app and the two native libraries inside its jar, sends it to Apple, staples the ticket that comes back, and leaves `target/dist/Cleckers-<version>-mac-arm64.zip`.
+This signs the app and the two native libraries inside its jar, sends it to Apple, staples the ticket that comes back, and leaves `target/dist/Cleckers-<version>-mac-arm64.zip`. That zip is what a release carries.
 
 ## Things worth knowing before changing it
 

@@ -1,0 +1,8 @@
+Icon?
+.DS_Store
+.cpcache/
+target/
+.lsp/
+.clj-kondo/
+.nrepl-port
+.superpowers/

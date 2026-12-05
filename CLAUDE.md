@@ -102,6 +102,13 @@ Always `-Srepro`: the user-level `deps.edn` adds ClojureScript and rebel-readlin
   `ui/clickable` around `ui/rect` and `ui/label`.
 - **JWM has no menu bar and no minimum window size.** Controls are in the window and on keys;
   a very small window clips them.
+- **On Linux the display's scale can be far from the Mac's 2** (3.75 on a 4K laptop under
+  GNOME: it comes from `Xft.dpi`), so the designed window may not fit the screen and the
+  controls, a fixed size in points, are cut off in one that does. On `:x11` only, `main` opens
+  the window at `opening-size` and draws the view inside `ui/with-context {:scale ...}`, set from
+  each `:window-resize` (`main/zoom`, `main/root`). The element is keyed on the scale because a
+  `ui/label` keeps its first font when only the scale in the context changes. The Mac takes
+  neither path.
 - **`jdeps` on the uberjar fails** on Skija's `module-info.class`; unpack the jar, delete those
   files and run it on the folder. It then names `java.desktop`, which only Clojure's unused
   Swing helpers want; the bundle leaves it out (`build/modules`).

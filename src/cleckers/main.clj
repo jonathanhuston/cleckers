@@ -172,8 +172,49 @@
 
 ;; ------------------------------------------------------------------- window
 
+(def design-width "The window's width in points, as designed." 720)
+(def design-height "The window's height in points, as designed." 860)
+
+;; On Linux the window's contents are zoomed to fit the window. The display's
+;; scale there comes from the font DPI and can make the designed window
+;; larger than the screen, and the controls, a fixed size in points, would
+;; then be cut off in any window that does fit. On the Mac nothing is zoomed.
+(def ^:private zoomed? (= :x11 app/platform))
+
+;; Pixels per point for the window as it now is, or nil for the display's
+;; own scale. Set by the window's resize events, on the window's thread.
+(defonce *zoom (ui/signal nil))
+
+(defn zoom
+  "The scale, in pixels per point, at which the design fills a window whose
+  contents are `width` by `height` pixels; nil when it has no size."
+  [width height]
+  (when (and (pos? width) (pos? height))
+    (double (min (/ width design-width) (/ height design-height)))))
+
+(defn opening-size
+  "The window's first size in points, [width height]: the design's, or as
+  much smaller as it takes to fit a screen with this scale and this work
+  area in pixels, with room left for the title bar and the desktop's own."
+  [scale work-width work-height]
+  (let [fit (min 1.0
+                 (/ (* 0.85 work-height) (* scale design-height))
+                 (/ (* 0.9 work-width) (* scale design-width)))]
+    [(long (Math/floor (* fit design-width)))
+     (long (Math/floor (* fit design-height)))]))
+
+(defn root
+  "The window's element. With a zoom, the view is drawn at that scale
+  instead of the display's; the key makes Humble UI build it afresh when
+  the scale changes, because a label keeps the font it was first given."
+  [state zoom]
+  (let [screen [view/screen state dispatch! {:*progress *progress :*drag *drag :*over *over}]]
+    (if zoom
+      ^{:key zoom} [ui/with-context {:scale zoom} screen]
+      screen)))
+
 (ui/defcomp app []
-  [view/screen @*state dispatch! {:*progress *progress :*drag *drag :*over *over}])
+  (root @*state @*zoom))
 
 ;; The window watches this atom, not the var: a reload (clj-reload keeps
 ;; defonce'd values) resets it and the open window redraws.
@@ -183,6 +224,22 @@
 ;; The open window, for dev scripts that post events to it.
 (defonce *window (atom nil))
 
+(defn- window-opts
+  "The window's size and its event handler; `on-event` is the caller's own
+  handler, if any. Called on the window's thread."
+  [on-event]
+  (if-not zoomed?
+    (cond-> {:width design-width :height design-height}
+      on-event (assoc :on-event on-event))
+    (let [{:keys [scale work-area]} (app/primary-screen)
+          [width height] (opening-size scale (:width work-area) (:height work-area))]
+      {:width width
+       :height height
+       :on-event (fn [window event]
+                   (when (= :window-resize (:event event))
+                     (reset! *zoom (zoom (:content-width event) (:content-height event))))
+                   (when on-event (on-event window event)))})))
+
 (defn start!
   "Loads the settings, starts a game and opens the window. `opts` are
   merged into the window's options."
@@ -191,7 +248,9 @@
     (reset! *state state)
     (ui/start-app!
      (reset! *window
-             (ui/window (merge {:title "Cleckers" :width 720 :height 860 :bg-color 0xFF000000} opts)
+             (ui/window (merge {:title "Cleckers" :bg-color 0xFF000000}
+                               (window-opts (:on-event opts))
+                               (dissoc opts :on-event))
                         *app))
      ;; On the window's thread, once there is a window: the search for the
      ;; computer's first move, when it plays Dark.

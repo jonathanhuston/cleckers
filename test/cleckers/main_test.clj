@@ -4,7 +4,8 @@
             [cleckers.logic :as logic]
             [cleckers.main :as main]
             [cleckers.rules :as r]
-            [cleckers.search :as search])
+            [cleckers.search :as search]
+            [cleckers.view :as view])
   (:import [java.nio.file Files]
            [java.nio.file.attribute FileAttribute]))
 
@@ -50,3 +51,31 @@
       (with-redefs [search/best-move (fn [& _] (throw (ex-info "boom" {})))]
         (binding [*err* (java.io.StringWriter.)]
           (is (contains? legal (main/find-move request (constantly false)))))))))
+
+(deftest the-zoom-fits-the-design-in-the-window
+  (testing "pixels per point, from whichever side is tighter"
+    (is (= 1.0 (main/zoom 720 860)))
+    (is (= 2.0 (main/zoom 1440 3000)))
+    (is (= 0.5 (main/zoom 2000 430))))
+  (testing "no zoom for a window with no size yet"
+    (is (nil? (main/zoom 0 0)))
+    (is (nil? (main/zoom 720 0)))))
+
+(deftest the-opening-window-fits-the-screen
+  (testing "the design's size when the screen has room"
+    (is (= [720 860] (main/opening-size 2.0 3456 2234))))
+  (testing "smaller, in the same proportions, when it has not"
+    (let [[w h] (main/opening-size 3.75 4608 2592)]
+      (is (<= (* 3.75 h) (* 0.85 2592)))
+      (is (< (abs (- (/ w h) (/ 720 860.0))) 0.01))
+      (is (> h 500)))))
+
+(deftest the-zoom-wraps-the-view-only-when-there-is-one
+  (let [[state _] (logic/init (logic/clean-prefs nil))]
+    (testing "none, as on the Mac: the view itself"
+      (is (= view/screen (first (main/root state nil)))))
+    (testing "one: the view inside a scale, rebuilt when the scale changes"
+      (let [el (main/root state 1.5)]
+        (is (= {:scale 1.5} (second el)))
+        (is (= 1.5 (:key (meta el))))
+        (is (= view/screen (first (nth el 2))))))))

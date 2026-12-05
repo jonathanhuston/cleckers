@@ -8,7 +8,7 @@ A game of checkers for the Mac, in Dark and Light pieces on a board of black and
 
 **To play**, download the zip from the [latest release](https://github.com/jonathanhuston/cleckers/releases/latest), open it, and drag Cleckers to your Applications folder. It needs an Apple-silicon Mac and nothing else, since Java is inside the app, and it opens without a security warning, since the app is signed and notarised. It was built and tested on macOS 27.2; earlier versions are untested.
 
-**To run it from source**, you need a JDK (developed with OpenJDK 27) and the [Clojure CLI](https://clojure.org/guides/install_clojure) (1.12.7). It was developed on an Apple-silicon Mac, and the packaging is for that; Humble UI also runs on Windows and on Linux under X11, which has not been tried.
+**To run it from source**, you need a JDK (developed with OpenJDK 27) and the [Clojure CLI](https://clojure.org/guides/install_clojure) (1.12.7). It was developed on an Apple-silicon Mac, and the packaging is for that; Humble UI also runs on Linux under X11 (and XWayland), where the window's contents are zoomed to fit the window, and on Windows, which has not been tried.
 
 ```sh
 git clone https://github.com/jonathanhuston/cleckers.git

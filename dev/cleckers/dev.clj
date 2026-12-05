@@ -1,11 +1,11 @@
-(ns user
-  "The dev loop: the real window, a socket REPL, and (user/reload).
+(ns cleckers.dev
+  "The dev loop: the real window, a socket REPL, and (cleckers.dev/reload).
 
-  clojure -Srepro -M:dev -m user --port 5555"
+  clojure -Srepro -M:dev -m cleckers.dev --port 5555"
   (:require [clj-reload.core :as reload]
             [clojure.core.server :as server]))
 
-(reload/init {:dirs ["src" "dev" "test"] :no-reload '#{user}})
+(reload/init {:dirs ["src" "dev" "test"] :no-reload '#{cleckers.dev}})
 
 (defonce *paints (atom 0))
 

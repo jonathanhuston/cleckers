@@ -9,7 +9,7 @@ the original handoff `docs/handoff-2026-12-04.md`.
 
 ```sh
 clojure -Srepro -M:run                       # the window
-clojure -Srepro -M:dev -m user --port 5555   # the window, a socket REPL, (user/reload)
+clojure -Srepro -M:dev -m cleckers.dev --port 5555   # the window, a socket REPL, (cleckers.dev/reload)
 clojure -Srepro -M:test                      # clojure.test
 ```
 

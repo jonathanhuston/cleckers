@@ -8,9 +8,9 @@ A game of checkers for the Mac and Linux, in Dark and Light pieces on a board of
 
 **To play**, download the zip from the [latest release](https://github.com/jonathanhuston/cleckers/releases/latest), open it, and drag Cleckers to your Applications folder. It needs an Apple-silicon Mac and nothing else, since Java is inside the app, and it opens without a security warning, since the app is signed and notarised. It was built and tested on macOS 27.2; earlier versions are untested.
 
-**On Linux**, download `Cleckers-<version>-linux-x64.tar.gz` from the same release, unpack it, and run `Cleckers/install.sh`. That copies the app to `~/.local/share/cleckers` and adds Cleckers to the desktop's applications, with no root access; `install.sh --uninstall` removes it again, and `Cleckers/bin/Cleckers` runs it where it is. It needs an x64 machine with X11 or XWayland and nothing else, since Java is inside. It was built and tested on Fedora 45 with GNOME; other distributions are untested.
+**On Linux**, download `Cleckers-<version>-linux-x64.tar.gz` from the same release, or `-linux-arm64.tar.gz` for an ARM machine such as a Mac running Fedora Asahi Remix, unpack it, and run `Cleckers/install.sh`. That copies the app to `~/.local/share/cleckers` and adds Cleckers to the desktop's applications, with no root access; `install.sh --uninstall` removes it again, and `Cleckers/bin/Cleckers` runs it where it is. It needs X11 or XWayland and nothing else, since Java is inside. The x64 package was built and tested on Fedora 45 with GNOME, the arm64 one on Fedora Asahi Remix 45 with KDE Plasma; other distributions are untested.
 
-**To run it from source**, you need a JDK (developed with OpenJDK 27) and the [Clojure CLI](https://clojure.org/guides/install_clojure) (1.12.7). It was developed on an Apple-silicon Mac and also runs on Linux (x64, under X11 or XWayland; arm64 is provided for and not yet tried), where the window's contents are zoomed to fit the window; packaging works on both. Humble UI runs on Windows too, which has not been tried.
+**To run it from source**, you need a JDK (developed with OpenJDK 27) and the [Clojure CLI](https://clojure.org/guides/install_clojure) (1.12.7). It was developed on an Apple-silicon Mac and also runs on Linux (x64 and arm64, under X11 or XWayland), where the window's contents are zoomed to fit the window; packaging works on both. On Fedora the JDK is `sudo dnf install java-latest-openjdk-devel`; Fedora's own `clojure` package is the language without the command line tools, which come from the installer on the Clojure page (`--prefix ~/.local` needs no root access). Humble UI runs on Windows too, which has not been tried.
 
 ```sh
 git clone https://github.com/jonathanhuston/cleckers.git
@@ -91,7 +91,7 @@ clojure -Srepro -T:build release \
 
 This signs the app and the two native libraries inside its jar, sends it to Apple, staples the ticket that comes back, and leaves `target/dist/Cleckers-<version>-mac-arm64.zip`. That zip is what a release carries.
 
-On Linux, `package` leaves `target/dist/Cleckers-<version>-linux-x64.tar.gz` (or `-linux-arm64` on an arm64 machine, which has not been tried): unpack it anywhere and run `Cleckers/bin/Cleckers`, or run `Cleckers/install.sh`, which copies the folder to `~/.local/share/cleckers` and adds Cleckers to the desktop's applications (`install.sh --uninstall` removes both). Java is inside it, and nothing is signed.
+On Linux, `package` leaves `target/dist/Cleckers-<version>-linux-x64.tar.gz` (or `-linux-arm64` on an arm64 machine): unpack it anywhere and run `Cleckers/bin/Cleckers`, or run `Cleckers/install.sh`, which copies the folder to `~/.local/share/cleckers` and adds Cleckers to the desktop's applications (`install.sh --uninstall` removes both). Java is inside it, and nothing is signed.
 
 ## Things worth knowing before changing it
 

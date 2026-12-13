@@ -111,6 +111,14 @@ Always `-Srepro`: the user-level `deps.edn` adds ClojureScript and rebel-readlin
   each `:window-resize` (`main/zoom`, `main/root`). The element is keyed on the scale because a
   `ui/label` keeps its first font when only the scale in the context changes. The Mac takes
   neither path.
+- **Linux on arm64 works as x64 does** (tried on Fedora Asahi Remix 45, a 16 KiB-page kernel,
+  KDE Plasma, on 13 December 2026; the risk check has the record). That machine has OpenJDK 25
+  to run on and OpenJDK 27's `jlink` and `jpackage` from `dnf`, and the Clojure CLI in
+  `~/.local`, since Fedora's `clojure` package is not the CLI. Each Linux package is built on
+  a machine of its own architecture.
+- **`package/linux/install.sh` must stay executable.** The working folder is synced between
+  machines and the bit was once lost on the way (git showed the file as changed, mode only);
+  `chmod +x` put it back. The package copies the file as it is.
 - **`jdeps` on the uberjar fails** on Skija's `module-info.class`; unpack the jar, delete those
   files and run it on the folder. It then names `java.desktop`, which only Clojure's unused
   Swing helpers want; the bundle leaves it out (`build/modules`).

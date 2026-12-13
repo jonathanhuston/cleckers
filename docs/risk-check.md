@@ -344,8 +344,39 @@ Checked on the Mac only:
 | Page size | Both arm64 libraries are aarch64 ELF files whose loadable segments are aligned to 64 KB, so a kernel with 16 KB pages (Fedora Asahi Remix on an Apple-silicon Mac) can map them. |
 | Tests | All 74 pass with the extra jar on the classpath. |
 
-**Not tried: anything on arm64 Linux.** Neither `clojure -Srepro -M:run` nor
-`clojure -Srepro -T:build package` has been run there, and the window has not been seen.
+**Not tried then: anything on arm64 Linux.** That was done later the same day, below.
+
+### Tried on arm64: Fedora Asahi Remix (13 December 2026)
+
+On a Mac mini under Fedora Asahi Remix 45 (aarch64, a kernel with 16 KiB pages, KDE Plasma 6.8
+on Wayland, so the window runs under XWayland), in the working folder at `e6be92b`, by a Claude
+session there at Jonathan's word. Nothing in the source changed.
+
+The toolchain: OpenJDK 25.0.5 to run on, and the `jlink` and `jpackage` of OpenJDK 27.0.1
+(`java-latest-openjdk-devel`), both from `dnf`, as on the ThinkPad; the Clojure CLI 1.12.8 from
+its Linux installer with `--prefix ~/.local`, because Fedora's `clojure` package is the
+language jar without the command line tools.
+
+| What | Result |
+|---|---|
+| `clojure -Srepro -M:test` | 74 tests, 462 assertions, no failures. The view's tests draw with `libskija.so`, so it loads and draws on the 16 KiB-page kernel. |
+| `clojure -Srepro -M:run` | Stayed up for twenty seconds, until it was stopped, loading its components with no error printed. |
+| `clojure -Srepro -T:build package` | `target/dist/Cleckers/`, 84 MB, and `Cleckers-0.1.0-linux-arm64.tar.gz`. The jar holds `linux/arm64/libskija.so` and `libjwm_arm64.so` and no other native library. One `include` was dropped from the runtime's `java.security`, as on x64. |
+| The packaged app | Unpacked from the tar.gz somewhere else, `Cleckers/bin/Cleckers` ran for fifteen seconds on its own Java, until it was stopped, with no error printed. |
+| `install.sh` | Run from that unpacked folder: `~/.local/share/cleckers` and `~/.local/share/applications/com.jonathanhuston.cleckers.desktop`, with the launcher's and the icon's paths filled in. |
+| `install.sh`'s mode | In the working folder the file had lost its executable bit (the folder is synced between machines; git showed a change of mode only). `chmod +x` before packaging; in the package it is executable. |
+
+Not yet seen by Jonathan: the window on the screen, whether it opens within the screen with
+both rows of controls whole (the display's scale under KDE is not known), the icon in KDE's
+launcher and task bar, a game. Not run on arm64: `cleckers.play`, `cleckers.bench`,
+`cleckers.frames`.
+
+At Jonathan's word the package was added to release 0.1.0 as
+`Cleckers-0.1.0-linux-arm64.tar.gz` (41,648,020 bytes, SHA-256
+`3be436c93d6d87c748a99032616dd3102c036eeccf40edf4b1da2091ef129ed1`); it is the one unpacked
+and installed above. The release notes and the README now give both Linux packages. Its
+source is later than the `v0.1.0` tag, as the x64 package's was: the Linux packaging came
+after the tag.
 
 ## For Jonathan to check by eye
 

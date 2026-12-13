@@ -366,10 +366,12 @@ language jar without the command line tools.
 | `install.sh` | Run from that unpacked folder: `~/.local/share/cleckers` and `~/.local/share/applications/com.jonathanhuston.cleckers.desktop`, with the launcher's and the icon's paths filled in. |
 | `install.sh`'s mode | In the working folder the file had lost its executable bit (the folder is synced between machines; git showed a change of mode only). `chmod +x` before packaging; in the package it is executable. |
 
-Not yet seen by Jonathan: the window on the screen, whether it opens within the screen with
-both rows of controls whole (the display's scale under KDE is not known), the icon in KDE's
-launcher and task bar, a game. Not run on arm64: `cleckers.play`, `cleckers.bench`,
-`cleckers.frames`.
+Seen by Jonathan the same day, after the package was published, of the three apps installed
+then (Cléchecs, Cleckers and Desdemona): "all three work like a charm", and then, asked about
+the points still open, "all manual checks pass": the window opens within the screen with both
+rows of controls whole, the icon is in KDE's launcher and task bar, and a game plays. The
+display's scale under KDE was not noted. Not run on arm64:
+`cleckers.play`, `cleckers.bench`, `cleckers.frames`.
 
 At Jonathan's word the package was added to release 0.1.0 as
 `Cleckers-0.1.0-linux-arm64.tar.gz` (41,648,020 bytes, SHA-256

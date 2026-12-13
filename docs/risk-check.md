@@ -327,6 +327,26 @@ icon, and the running window sits under that icon in the dock.
 Not tried: another distribution, a desktop other than GNOME, a plain X11 session, a display
 with a scale of 1 or 2, and the Mac package since `build.clj` was split by platform.
 
+### Linux on arm64 (added 13 December 2026)
+
+The table above says Skija has no Linux arm64 library. It has: `skija-linux-arm64` is on Maven
+Central at the version Humble UI pins (0.143.17), and JWM's jar already holds
+`libjwm_arm64.so`. Humble UI's own `deps.edn` lists only the x64 one, so `deps.edn` here adds
+the arm64 jar, and `build.clj` now keeps the Skija jar and the JWM library for the machine it
+runs on and names the Linux package `Cleckers-<version>-linux-<x64 or arm64>.tar.gz`.
+
+Checked on the Mac only:
+
+| What | Result |
+|---|---|
+| The Mac jar | `clojure -Srepro -T:build uber`: `libskija.dylib` and `libjwm_arm64.dylib`, as before. |
+| A Linux arm64 jar | The same with `-J-Dos.name=Linux -J-Dos.arch=aarch64`: `linux/arm64/libskija.so` and `libjwm_arm64.so`, nothing else native. With `-J-Dos.arch=amd64`: the two x64 libraries, as on the ThinkPad. |
+| Page size | Both arm64 libraries are aarch64 ELF files whose loadable segments are aligned to 64 KB, so a kernel with 16 KB pages (Fedora Asahi Remix on an Apple-silicon Mac) can map them. |
+| Tests | All 74 pass with the extra jar on the classpath. |
+
+**Not tried: anything on arm64 Linux.** Neither `clojure -Srepro -M:run` nor
+`clojure -Srepro -T:build package` has been run there, and the window has not been seen.
+
 ## For Jonathan to check by eye
 
 A program has checked everything it can: the tests draw and click the real components, the

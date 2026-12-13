@@ -1,5 +1,10 @@
 {:paths ["src"]
- :deps {io.github.humbleui/humbleui {:git/sha "ebb540a915420fc9d5c65fc6715424c6c2bbc6ab"}}
+ :deps {io.github.humbleui/humbleui {:git/sha "ebb540a915420fc9d5c65fc6715424c6c2bbc6ab"}
+        ;; Humble UI brings Skija's native jars for four platforms and leaves out Linux on
+        ;; arm64, which Skija also publishes. Keep the version the same as the one in Humble
+        ;; UI's own deps.edn at the commit above.
+        io.github.humbleui/skija-linux-arm64 {:mvn/version "0.143.17"
+                                              :exclusions [io.github.humbleui/types]}}
  :aliases
  {:run   {:jvm-opts ["--enable-native-access=ALL-UNNAMED"]
           :main-opts ["-m" "cleckers.main"]}

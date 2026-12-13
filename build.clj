@@ -29,26 +29,35 @@
 ;; whenever the dependencies change.
 (def modules "java.base,java.sql,jdk.unsupported")
 
-;; The package is for the machine that builds it: an Apple-silicon Mac, or Linux on x64 (the
-;; only Linux Skija has a library for).
+;; The package is for the machine that builds it: an Apple-silicon Mac, or Linux on x64 or
+;; arm64.
 (def linux? (str/includes? (str/lower-case (System/getProperty "os.name" "")) "linux"))
 
-;; Humble UI depends on Skija's native jars for all four platforms; an app needs one.
-(def other-platforms
-  (if linux?
-    '[io.github.humbleui/skija-windows-x64
-      io.github.humbleui/skija-macos-x64
-      io.github.humbleui/skija-macos-arm64]
-    '[io.github.humbleui/skija-windows-x64
-      io.github.humbleui/skija-linux-x64
-      io.github.humbleui/skija-macos-x64]))
+;; "x64" or "arm64", as Skija, JWM and the packages' file names spell them.
+(def arch
+  (let [a (System/getProperty "os.arch" "")]
+    (get {"amd64" "x64" "x86_64" "x64" "aarch64" "arm64"} a a)))
+
+;; Skija's native jars: the four Humble UI depends on and the one deps.edn adds. An app
+;; needs only its own.
+(def skija-natives
+  '[io.github.humbleui/skija-windows-x64
+    io.github.humbleui/skija-linux-x64
+    io.github.humbleui/skija-linux-arm64
+    io.github.humbleui/skija-macos-x64
+    io.github.humbleui/skija-macos-arm64])
+
+(def skija-native (symbol "io.github.humbleui" (str "skija-" (if linux? "linux" "macos") "-" arch)))
+
+(def other-platforms (remove #{skija-native} skija-natives))
 
 ;; JWM keeps every platform's library at the top of one jar. Apple's notary service looks
 ;; inside jars and wants every Mac library signed, so the ones this app cannot load stay out.
 (def unused-natives
-  (if linux?
-    ["^jwm_.*\\.dll$" "^libjwm_.*\\.dylib$" "^libjwm_arm64\\.so$"]
-    ["^jwm_.*\\.dll$" "^libjwm_.*\\.so$" "^libjwm_x64\\.dylib$"]))
+  (let [other-arch (if (= arch "arm64") "x64" "arm64")]
+    (if linux?
+      ["^jwm_.*\\.dll$" "^libjwm_.*\\.dylib$" (str "^libjwm_" other-arch "\\.so$")]
+      ["^jwm_.*\\.dll$" "^libjwm_.*\\.so$" (str "^libjwm_" other-arch "\\.dylib$")])))
 
 ;; The project's own deps only: no user-level deps.edn, no aliases.
 (defn- basis [] (b/create-basis {:project "deps.edn" :user nil}))
@@ -75,6 +84,11 @@
 
 (defn uber [_]
   (in-repo-root!)
+  (when-not (some #{skija-native} skija-natives)
+    (binding [*out* *err*]
+      (println "Skija has no native library for this machine:" (System/getProperty "os.name")
+               (System/getProperty "os.arch")))
+    (System/exit 2))
   (let [basis (basis)]
     (b/delete {:path class-dir})
     ;; tools.build's own ignores (editor backups) plus every dot-file (.DS_Store and the like)
@@ -185,7 +199,8 @@
 
 (defn- package-linux
   "Build target/dist/Cleckers, a folder holding bin/Cleckers, its own trimmed Java and
-  install.sh (see package/linux/), and target/dist/Cleckers-<version>-linux-x64.tar.gz of it. Nothing is signed: Linux does not ask."
+  install.sh (see package/linux/), and target/dist/Cleckers-<version>-linux-<x64 or arm64>.tar.gz
+  of it. Nothing is signed: Linux does not ask."
   []
   (clean nil)
   (uber nil)
@@ -209,7 +224,7 @@
                            " --no-header-files --ignore-modified-runtime")
     "--dest" dist-dir])
   (let [app (io/file dist-dir app-name)
-        tar (io/file dist-dir (str app-name "-" version "-linux-x64.tar.gz"))]
+        tar (io/file dist-dir (str app-name "-" version "-linux-" arch ".tar.gz"))]
     (drop-missing-includes! (io/file app "lib/runtime/conf/security/java.security"))
     ;; install.sh copies the folder into the user's home and writes the desktop entry from
     ;; the template, which needs the folder's final path.

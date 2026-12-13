@@ -17,7 +17,7 @@ clojure -Srepro -M:dev -m cleckers.play              # whole games: clicked, dra
 clojure -Srepro -M:dev -m cleckers.bench             # search speed
 clojure -Srepro -M:dev -m cleckers.frames            # frame intervals while a piece slides and is dragged, in the real window
 clojure -Srepro -T:build package                     # Mac: target/dist/Cleckers.app, signed for this Mac only
-                                                     # Linux: target/dist/Cleckers/ and Cleckers-<version>-linux-x64.tar.gz
+                                                     # Linux: target/dist/Cleckers/ and Cleckers-<version>-linux-<x64|arm64>.tar.gz
 clojure -Srepro -T:build icon                        # package/icon-1024.png and package/Cleckers.icns
 clojure -Srepro -T:build release :identity '"Developer ID Application: ..."' :notary-profile '"..."'
 ```
